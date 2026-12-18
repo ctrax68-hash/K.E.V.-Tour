@@ -1,10 +1,10 @@
-"""Compare the built course in app/ with published facts in course/facts.json.
+"""Compare the built course in public/course/ with published facts in course/facts.json.
 Run from the repo root:  python3 tools/audit.py [--md docs/audit.md]
 Exit code 1 while anything fails, so it can gate a deploy. Needs numpy, scipy, opencv-python-headless."""
 import json, math, sys, pathlib
 import cv2, numpy as np
 from scipy import ndimage as nd
-root = pathlib.Path(__file__).resolve().parent.parent; app = root / 'app'
+root = pathlib.Path(__file__).resolve().parent.parent; app = root / 'public/course'
 c = json.load(open(app / 'course.json')); F = json.load(open(root / 'course/facts.json')); T = F['tolerance']; HALF = c['half']; YD = .9144
 rd = lambda n: cv2.imread(str(app / n)).astype(float)
 s1, s2, h = rd('surf.png'), rd('surf2.png'), rd('height.png'); q = 2 * HALF / s1.shape[0]; qh = 2 * HALF / h.shape[0]

@@ -5,7 +5,10 @@ A personal 3D golf game for iPhone, played in the browser. Unofficial, and not c
 ```
 npm install
 npm start            # then open http://localhost:5173
+npm run build        # the installable app, in dist/
 ```
+
+Pushes to `main` publish to GitHub Pages through `.github/workflows/pages.yml`. On the iPhone, open the Pages address in Safari, tap Share, then Add to Home Screen.
 
 For the tests and the course checker:
 

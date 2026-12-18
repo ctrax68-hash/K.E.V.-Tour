@@ -1,0 +1,62 @@
+# Every push: install, test, build. Pushes to main also publish to GitHub Pages.
+# One-time setup: Settings > Pages > Source: "GitHub Actions".
+name: Build and deploy
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip }
+      - run: npm ci
+      - run: pip install -r requirements.txt
+      - run: python -m playwright install --with-deps chromium
+
+      # Course accuracy. Reports only until Phase 2 is done; then remove continue-on-error so it blocks the deploy.
+      - name: Course audit
+        id: audit
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          python3 tools/audit.py | tee audit.txt
+      - name: Audit summary
+        if: always()
+        run: |
+          { echo '### Course audit'; echo '```'; tail -n 30 audit.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # npm test builds dist/ (with this run's build number) and tests that build.
+      - run: npm test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: test-screens, path: tests/out, if-no-files-found: ignore }
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with: { path: dist }
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

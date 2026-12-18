@@ -151,7 +151,7 @@ function noiseTex() {
 export async function loadWorld(onProgress) {
   const total = 4.0e6; let got = 0; const tick = b => { got += b; onProgress(Math.min(1, got / total)); };
   const [course, hi, a, b, s, tr, az] = await Promise.all([
-    fetch('course.json').then(r => r.json()).then(j => (tick(2.2e5), j)), data('height.png', tick), data('surf.png', tick), data('surf2.png', tick), bitmap('shade.webp', tick), bitmap('trees.webp', tick), bitmap('azalea.webp', tick)]);
+    fetch('course/course.json').then(r => r.json()).then(j => (tick(2.2e5), j)), data('course/height.png', tick), data('course/surf.png', tick), data('course/surf2.png', tick), bitmap('course/shade.webp', tick), bitmap('course/trees.webp', tick), bitmap('course/azalea.webp', tick)]);
   // heights
   const N = W.N, p = hi.d, span = course.hi - course.lo; HT = new Float32Array(N * N);
   for (let i = 0; i < N * N; i++) HT[i] = course.lo + (p[i * 4] * 256 + p[i * 4 + 1]) / 65535 * span;

@@ -70,7 +70,7 @@ def pad(a):
 cells=[pine(s) for s in(3,11,27,41,58)]+[broad(5,(.07,.13,.04),(.46,.60,.22)),broad(9,(.16,.22,.10),(.50,.60,.30),(1,.985,.95),.36,190),broad(21,(.035,.075,.035),(.24,.36,.16),None,.16,170)]
 A=np.zeros((CH*2,CW*4,4),np.float32)
 for i,a in enumerate(cells): A[(i//4)*CH:(i//4+1)*CH,(i%4)*CW:(i%4+1)*CW]=a
-Image.fromarray(np.vstack([np.hstack([pad(c_) for c_ in cells[:4]]),np.hstack([pad(c_) for c_ in cells[4:]])]),'RGBA').save('../../app/trees.webp',quality=88,alpha_quality=95,method=6,exact=True)
+Image.fromarray(np.vstack([np.hstack([pad(c_) for c_ in cells[:4]]),np.hstack([pad(c_) for c_ in cells[4:]])]),'RGBA').save('../../public/course/trees.webp',quality=88,alpha_quality=95,method=6,exact=True)
 # azaleas
 def azalea(seed,cols):
     r=np.random.RandomState(seed); s,x=surf(512,512)
@@ -83,5 +83,5 @@ def azalea(seed,cols):
             a=r.rand()*6.28; q=math.sqrt(r.rand())*54; yy=math.sin(a)*q*.75; l=min(1.08,(.62+.5*dep)*(1-.28*yy/54)*r.uniform(.84,1.08)); x.set_source_rgba(*[min(1,v*l) for v in col],1); x.arc(cx+math.cos(a)*q,cy+yy-6,r.uniform(2.6,5),0,7); x.fill()
     return pad(arr(s,512,512))
 Z=[azalea(1,[(.97,.36,.62),(.93,.26,.54)]),azalea(2,[(.90,.17,.42),(.82,.12,.40)]),azalea(3,[(1,.97,.96),(1,.86,.91)]),azalea(4,[(1,.60,.72),(.98,.45,.60)])]
-Image.fromarray(np.hstack(Z),'RGBA').resize((1024,256),Image.LANCZOS).save('../../app/azalea.webp',quality=88,alpha_quality=95,method=6,exact=True)
-bg=Image.new('RGB',(2048,2048),(150,185,215)); t=Image.open('../../app/trees.webp'); bg.paste(t,(0,0),t); b=bg.resize((1100,1100)); z=Image.open('../../app/azalea.webp'); b.paste(z,(40,840),z); b.save('trees_prev.jpg',quality=88)
+Image.fromarray(np.hstack(Z),'RGBA').resize((1024,256),Image.LANCZOS).save('../../public/course/azalea.webp',quality=88,alpha_quality=95,method=6,exact=True)
+bg=Image.new('RGB',(2048,2048),(150,185,215)); t=Image.open('../../public/course/trees.webp'); bg.paste(t,(0,0),t); b=bg.resize((1100,1100)); z=Image.open('../../public/course/azalea.webp'); b.paste(z,(40,840),z); b.save('trees_prev.jpg',quality=88)

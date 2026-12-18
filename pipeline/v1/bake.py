@@ -150,7 +150,7 @@ shade=np.clip(1-(1-sh*.95)*(1-ao),0,1)
 # ---- write
 def rs2(a,n): return cv2.resize(a.astype(np.float32),(n,n),interpolation=cv2.INTER_AREA)
 def enc(a): return np.clip(rs2(a,SN)/8*127.5+127.5,0,255).round().astype(np.uint8)
-o='../../app/'
+o='../../public/course/'
 cv2.imwrite(o+'surf.png',np.dstack([enc(S['bunk']),enc(S['green']),enc(S['fair'])]),[cv2.IMWRITE_PNG_COMPRESSION,9])
 cv2.imwrite(o+'surf2.png',np.dstack([np.zeros((SN,SN),np.uint8),enc(S['wood']),enc(S['water'])]),[cv2.IMWRITE_PNG_COMPRESSION,9]); cv2.imwrite(o+'shade.webp',(shade*255).round().astype(np.uint8),[cv2.IMWRITE_WEBP_QUALITY,72])
 HN=1024; h1=rs2(H,HN); lo,hi=44.,106.; v=np.clip((h1-lo)/(hi-lo)*65535,0,65535).round().astype(np.uint32)

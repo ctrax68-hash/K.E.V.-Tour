@@ -2,11 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Augusta</title>
-<meta name="claude:search" content="A 3D golf game for a phone: all 18 holes of a Georgia course full of tall pines and azaleas, built on real elevation data. Pull back with a thumb and push through to swing, read the greens, and keep a scorecard. Bright, sunny television-golf look with white scoreboard tiles. Also: golf simulator, Amen Corner, par 72 round.">
+<title>K.E.V. Tour</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="A personal 3D golf game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b4a2d">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="K.E.V. Tour">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
 <style>
 :root{--g:#0b4a2d;--w:#fbfbf7;--k:#14211a;--r:#c8102e;--y:#ffd91a;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
@@ -24,11 +31,11 @@ button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 .wind,.rb{background:#0b2a1bcc;color:#fff;border-radius:24px;height:46px;min-width:46px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;font-size:18px;pointer-events:auto}.rb{padding:0;width:46px}.rb[aria-pressed=true]{background:var(--y);color:var(--k)}.rb svg{width:24px;height:24px}
 .wind svg{width:20px;height:20px}
 .mark{position:absolute;left:0;top:0;color:#fff;text-align:center;font-size:20px;line-height:1;text-shadow:0 1px 4px #000a,0 0 2px #000;white-space:nowrap;will-change:transform}.mark:after{content:"";display:block;margin:4px auto 0;width:0;border:6px solid transparent;border-top-color:var(--y);border-bottom:0}
-.pad{position:absolute;left:0;right:0;bottom:0;height:35%;pointer-events:auto;touch-action:none}
+.pad{position:absolute;left:0;right:0;top:65%;bottom:var(--b);pointer-events:auto;touch-action:none}
 .bar{position:absolute;left:12px;right:12px;bottom:calc(35% - 2px);display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
 .club{display:flex;background:var(--w);border-radius:3px;box-shadow:0 2px 10px #0005;pointer-events:auto;overflow:hidden}.club button{width:46px;height:50px;font-size:26px;background:#e8ebe2}.club div{min-width:118px;text-align:center;padding:6px 8px;font-size:20px;line-height:1.05}.club small{display:block;font-size:16px;font-weight:500}
 .lie{background:#0b2a1bcc;color:#fff;border-radius:3px;padding:8px 11px;font-size:17px;line-height:1.15;text-align:right}
-.meter{position:absolute;right:20px;top:26px;bottom:calc(22px + var(--b));width:12px;background:#fff5;border-radius:6px;box-shadow:0 0 0 1.5px #0004}.meter u{position:absolute;left:0;right:0;top:0;height:0;border-radius:6px;background:var(--y)}.meter i{position:absolute;right:-5px;width:22px;height:3px;background:#fff;box-shadow:0 0 3px #000}.meter em{position:absolute;right:26px;transform:translateY(-50%);font-style:normal;color:#fff;font-size:19px;text-shadow:0 1px 4px #000b;white-space:nowrap}
+.meter{position:absolute;right:20px;top:26px;bottom:18px;width:12px;background:#fff5;border-radius:6px;box-shadow:0 0 0 1.5px #0004}.meter u{position:absolute;left:0;right:0;top:0;height:0;border-radius:6px;background:var(--y)}.meter i{position:absolute;right:-5px;width:22px;height:3px;background:#fff;box-shadow:0 0 3px #000}.meter em{position:absolute;right:26px;transform:translateY(-50%);font-style:normal;color:#fff;font-size:19px;text-shadow:0 1px 4px #000b;white-space:nowrap}
 .thumb{position:absolute;width:74px;height:74px;margin:-37px;border-radius:50%;border:3px solid #fff;background:#ffffff2e;box-shadow:0 0 12px #0006;left:50%;top:34%}
 .hint{position:absolute;left:24px;right:24px;top:calc(34% + 50px);text-align:center;color:#fff;font-size:19px;text-shadow:0 1px 5px #000c;padding:0 40px}
 svg.trace{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -45,12 +52,18 @@ svg.trace{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .sc{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;background:#072f1d;padding:2px;margin-bottom:10px}.sc div{background:var(--w);color:var(--k);text-align:center;font-size:19px;line-height:30px;height:30px}.sc .h{background:#17643f;color:#fff;font-size:17px}.sc .p{background:#e4e9dd;font-weight:500}.sc .u{color:var(--r);font-weight:700}.sc .now{background:var(--y)}
 #load{position:fixed;inset:0;background:var(--g);color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;padding:24px;text-align:center}#load h1{font-size:74px;line-height:.9}#load div{width:220px;height:8px;background:#fff3;border-radius:4px;overflow:hidden}#load i{display:block;height:100%;width:0;background:var(--y)}#load p{font-weight:500;max-width:22em;line-height:1.3}
 @media(min-width:900px){.pad{left:50%;right:auto;width:560px;transform:translateX(-50%)}.bar{max-width:560px;left:50%;right:auto;width:560px;transform:translateX(-50%)}}
-@media(max-height:520px){.pad{height:46%}.bar{bottom:calc(46% - 4px)}.say{font-size:40px;top:18%}}
+@media(max-height:520px){.pad{top:54%}.bar{bottom:calc(46% - 4px)}.say{font-size:40px;top:18%}}
+.upd{background:#fff;color:var(--g);margin:0 0 14px}.upd small{display:block;font-size:16px;font-weight:500}
+.tip{display:flex;gap:12px;align-items:center;background:#ffffff1a;border-radius:3px;padding:10px 12px;margin:0 0 14px;font-size:18px;line-height:1.25;font-weight:500}.tip svg{flex:none;width:26px;height:26px}.tip button{flex:none;font-size:26px;line-height:1;padding:2px 6px;opacity:.8}
+.bld{display:block;margin-top:8px;font-size:14px;font-weight:500;color:#a9c7b4;text-align:left;padding:4px 0}
+#turn{display:none;position:fixed;left:50%;top:calc(12px + var(--t));transform:translateX(-50%);background:#0b2a1be6;color:#fff;border-radius:24px;padding:9px 16px;font-size:18px;align-items:center;gap:9px;pointer-events:none;z-index:5;white-space:nowrap}#turn svg{width:22px;height:22px}
+@media(orientation:landscape) and (max-height:440px){#turn{display:flex}}
+#dbg{position:fixed;left:calc(8px + env(safe-area-inset-left,0px));bottom:calc(8px + var(--b));z-index:9;background:#000c;color:#d9ffe0;font:12px/1.35 ui-monospace,Menlo,monospace;padding:7px 9px;border-radius:4px;white-space:pre;pointer-events:none;max-width:calc(100vw - 16px);overflow:hidden}#dbg button{pointer-events:auto;display:block;margin-top:6px;background:var(--y);color:#000;font:600 14px/1 "Barlow Condensed",sans-serif;padding:8px 12px;border-radius:3px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<div id="load"><h1>Augusta</h1><div><i></i></div><p id="lmsg">Growing the grass</p></div>
+<div id="load"><h1>K.E.V. Tour</h1><div><i></i></div><p id="lmsg">Growing the grass</p></div>
 <canvas id="c" aria-label="Golf course view"></canvas>
 
 <div class="hud off" id="hud">
@@ -69,11 +82,12 @@ svg.trace{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 </div>
 <div class="intro" id="intro" hidden><h2 id="iname"></h2><p id="isub"></p></div>
 <div class="say" id="say" role="status"></div>
+<div id="turn" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Turn your phone upright</div>
+<div id="dbg" hidden><span id="dbgt"></span><button id="dbgc">Copy report</button></div>
 
-<div class="sheet" id="home" hidden><h1>Augusta</h1><div><p>Drag the course to aim. Then pull your thumb down for power and push up through the ball.</p><button class="btn" id="bcont" hidden>Continue round</button><button class="btn" id="bplay">Play 18</button><div class="two"><button class="btn alt" id="bamen">Amen Corner</button><button class="btn alt" id="bpick">Pick a hole</button></div><div class="grid" id="grid" hidden></div><p id="best" style="margin:14px 0 0" hidden></p><p class="cr">Course map &copy; OpenStreetMap contributors. Ground heights from the US Geological Survey. A personal, unofficial game.</p></div></div>
+<div class="sheet" id="home" hidden><h1>K.E.V. Tour</h1><div><div class="tip" id="tip" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg><span>To install, tap Share, then Add to Home Screen. It then plays offline and full screen.</span><button id="tipx" aria-label="Hide this tip">&times;</button></div><button class="btn upd" id="bupd" hidden>New version ready<small>Tap to update. Your round is saved.</small></button><p>Drag the course to aim. Then pull your thumb down for power and push up through the ball.</p><button class="btn" id="bcont" hidden>Continue round</button><button class="btn" id="bplay">Play 18</button><div class="two"><button class="btn alt" id="bamen">Amen Corner</button><button class="btn alt" id="bpick">Pick a hole</button></div><div class="grid" id="grid" hidden></div><p id="best" style="margin:14px 0 0" hidden></p><p class="cr">Course map &copy; OpenStreetMap contributors. Ground heights from the US Geological Survey. A personal, unofficial game.</p><button class="bld" id="bld" aria-label="Build information. Tap to show the speed overlay."></button></div></div>
 <div class="sheet" id="card" hidden><div><h3 id="ctitle"></h3><div id="cbody"></div><button class="btn" id="cnext">Next hole</button><button class="btn alt" id="cquit">Back to start</button></div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
-<script type="module" src="game.js"></script>
+<script type="module" src="/src/game.js"></script>
 </body>
 </html>

@@ -4,19 +4,24 @@ K.E.V. Tour is a personal iPhone golf game: 18 real holes, three.js, no backend.
 
 ## Commands
 
-- `npm start` serves `app/` at http://localhost:5173
-- `npm test` runs touch input and two full simulated rounds (headless Chromium, stepped clock)
+- `npm start` runs the Vite dev server at http://localhost:5173
+- `npm run build` writes the installable app to `dist/`; `npm run preview` serves that build
+- `npm test` builds, then runs touch input, two full simulated rounds and `tests/app.py` (save and resume, lost graphics, offline reload, landscape, debug overlay) against `dist/` served at `/K.E.V.-Tour/` (headless Chromium, stepped clock). Any request to another site fails the tests. If Playwright's own browser is missing, set `PW_CHROMIUM` to a Chrome binary.
 - `npm run audit` compares the course with `course/facts.json`. Add `-- -v` to list passes too. It exits 1 while anything fails.
 - `npm run views` writes all 18 tee views to `tests/out/views.jpg`
+- `npm run icons` redraws the app icons into `public/icons/`
+- Every push runs `.github/workflows/pages.yml` (audit report, tests, build). Pushes to `main` also deploy to GitHub Pages.
 
 ## Layout
 
-- `app/game.js`: round flow, cameras, swing input, scoring, sound
-- `app/physics.js`: flight, bounce, roll, trees, cup, club table
-- `app/world.js`: loading, terrain, shaders, trees, water, bridges, clubhouse
-- `app/course.json`: holes (`p` is tee, corners, pin in metres), trees, azaleas
-- `app/height.png`: 1024 x 1024 heights, 16-bit split across red (high) and green (low)
-- `app/surf.png`, `surf2.png`: signed distance to the edge of each surface, 8 m range, positive inside. `surf`: red fairway, green green, blue bunker. `surf2`: red water, green woods.
+- `index.html`: page, styles and HUD markup. `vite.config.js`: build, manifest and service worker.
+- `src/game.js`: round flow, cameras, swing input, scoring, sound, saving after every shot
+- `src/shell.js`: build stamp, update prompt, install tip, screen wake lock, `?debug=1` overlay
+- `src/physics.js`: flight, bounce, roll, trees, cup, club table
+- `src/world.js`: loading, terrain, shaders, trees, water, bridges, clubhouse
+- `public/course/course.json`: holes (`p` is tee, corners, pin in metres), trees, azaleas
+- `public/course/height.png`: 1024 x 1024 heights, 16-bit split across red (high) and green (low)
+- `public/course/surf.png`, `surf2.png`: signed distance to the edge of each surface, 8 m range, positive inside. `surf`: red fairway, green green, blue bunker. `surf2`: red water, green woods.
 - `course/facts.json`: published facts, sources and tolerances
 - `pipeline/v1/`: the old screenshot-based build. Run `prep.py`, `bake.py`, `trees.py` from that folder. Phase 2 replaces it.
 
@@ -30,7 +35,9 @@ World units are metres, x east, z south, origin 33.4996, -82.0224.
 - The physics must sample the same heights the player sees. `hAt` in `world.js` matches the finest terrain mesh, so change both together.
 - Decode data PNGs byte by byte as `world.js` does. Reading them back through a canvas can alter values in Safari.
 - Custom shaders that write partial alpha must leave canvas alpha at 1, or trees get pale outlines.
-- Once Phase 1 is done, nothing may load from another site at runtime. The app has to work in airplane mode. (Today three.js and the font still come from the web.)
+- Nothing may load from another site at runtime. The app has to work in airplane mode. three.js and Barlow Condensed are bundled from npm, and every built file is precached by the service worker.
+- Saved rounds are versioned (`kev.round`, `v`). If the format changes, bump the version and keep loading the old one.
+- Updates are offered only on the start screen. Never reload during a round.
 - No club logos, Masters marks or copied photos. Reference photos stay in the git-ignored `ref/`.
 - Headless Chromium here has no real GPU. It proves correctness, not speed. Speed claims need a debug report from the iPhone.
 
