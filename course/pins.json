@@ -1,0 +1,31 @@
+{
+ "note": "Four hole locations per green, one for each tournament day. 'area' is front/middle/back by left/centre/right, as seen from the fairway. Only the Sunday areas with a source are published; the exact spot inside each area, and every area marked estimated, is chosen by pipeline/v2/bake.py: at least 3.5 m from the edge, no steeper than 3% in the game, and at least 8 m from the other pins. Researched December 2026; the article pages could not be opened from here, so the areas come from search-result text.",
+ "days": ["Thursday", "Friday", "Saturday", "Sunday"],
+ "sources": {
+  "gnn2024": "https://thegolfnewsnet.com/ryan_ballengee/2024/04/14/2024-masters-sunday-final-round-hole-locations-pin-placements-weather-forecast-132204/ (2024 final round: 8th back left, 12th back right)",
+  "chron": "https://augusta.com/masters/story/news/pin-placements-expected-bring-excitement-final-round-masters (undated: 10th back left, 11th middle left, 12th far right)",
+  "gc": "https://www.golfchannel.com/news/article-golf-central-blog-hole-locations-make-interesting-final-round-masters (15th Sunday: swale at the back right)",
+  "gd2025": "https://www.golfdigest.com/story/masters-2025-sunday-pin-location-16th-hole-final-round (16th traditional Sunday: back left; moved back right in 2025 only)",
+  "yahoo2025": "https://ca.sports.yahoo.com/news/where-pin-positions-sundays-final-152945398.html (traditional spots: right on the 12th, front left on the 18th)"
+ },
+ "holes": {
+  "1":  [["front-right", "estimated"], ["back-centre", "estimated"], ["middle-left", "estimated"], ["back-left", "estimated"]],
+  "2":  [["middle-right", "estimated"], ["back-centre", "estimated"], ["front-left", "estimated"], ["middle-centre", "estimated"]],
+  "3":  [["front-right", "estimated"], ["back-centre", "estimated"], ["middle-left", "estimated"], ["back-left", "estimated"]],
+  "4":  [["middle-left", "estimated"], ["back-centre", "estimated"], ["front-right", "estimated"], ["back-right", "estimated"]],
+  "5":  [["front-right", "estimated"], ["back-centre", "estimated"], ["middle-left", "estimated"], ["back-left", "estimated"]],
+  "6":  [["front-centre", "estimated"], ["middle-left", "estimated"], ["back-centre", "estimated"], ["back-right", "estimated"]],
+  "7":  [["front-right", "estimated"], ["back-centre", "estimated"], ["middle-right", "estimated"], ["back-left", "estimated"]],
+  "8":  [["front-right", "estimated"], ["middle-centre", "estimated"], ["back-right", "estimated"], ["back-left", "gnn2024"]],
+  "9":  [["middle-right", "estimated"], ["back-centre", "estimated"], ["middle-left", "estimated"], ["front-left", "estimated"]],
+  "10": [["front-right", "estimated"], ["middle-centre", "estimated"], ["back-right", "estimated"], ["back-left", "chron"]],
+  "11": [["front-right", "estimated"], ["back-centre", "estimated"], ["middle-right", "estimated"], ["middle-left", "chron"]],
+  "12": [["middle-left", "estimated"], ["middle-centre", "estimated"], ["front-right", "estimated"], ["back-right", "gnn2024"]],
+  "13": [["front-right", "estimated"], ["back-centre", "estimated"], ["middle-right", "estimated"], ["front-left", "estimated"]],
+  "14": [["front-centre", "estimated"], ["back-right", "estimated"], ["middle-left", "estimated"], ["back-left", "estimated"]],
+  "15": [["front-left", "estimated"], ["middle-centre", "estimated"], ["back-left", "estimated"], ["back-right", "gc"]],
+  "16": [["front-right", "estimated"], ["middle-centre", "estimated"], ["back-right", "estimated"], ["back-left", "gd2025"]],
+  "17": [["front-left", "estimated"], ["back-centre", "estimated"], ["middle-right", "estimated"], ["front-right", "estimated"]],
+  "18": [["back-centre", "estimated"], ["middle-right", "estimated"], ["back-left", "estimated"], ["front-left", "yahoo2025"]]
+ }
+}

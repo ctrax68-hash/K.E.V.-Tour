@@ -33,7 +33,7 @@ with sync_playwright() as p:
 
     # the next hole is saved once a hole is finished
     pg.evaluate("__g.st.b=[...__g.pin()];__g.address();__g.hit(.3,0,false)"); sim(pg, 6); pg.evaluate("document.getElementById('cnext').click()")
-    s = pg.evaluate('__g.loadSave()'); assert s['hole'] == 1 and s['scores'][0] and s['v'] == 2, s
+    s = pg.evaluate('__g.loadSave()'); assert s['hole'] == 1 and s['scores'][0] and s['v'] == 3 and s['day'] in (0, 1, 2, 3), s
 
     # an old save from before the rename still loads, at the start of its hole
     pg.evaluate("__g.st.live=false;localStorage.removeItem('kev.round');localStorage.setItem('augusta.round',JSON.stringify({hole:4,scores:[4,5,3,3,null,null,null,null,null,null,null,null,null,null,null,null,null,null],list:[...Array(18).keys()]}))")
@@ -62,6 +62,17 @@ with sync_playwright() as p:
     assert pg.evaluate(GS) == real and abs(pg.evaluate('__g.hAt(...__g.world.course.greens[0].slice(0,2))') - h0) < 1e-6
     print('greens p85 slope, as surveyed:', ' '.join(f'{v*100:.1f}' for v in real)); print('greens p85 slope, softer:     ', ' '.join(f'{v*100:.1f}' for v in soft)); pg.context.close()
 
+    # pins: four per green, the day is chosen on the start screen and kept with the round it started
+    pg = page(b); assert 'Sunday' in pg.text_content('#bpins')
+    P = "__g.H.map(h=>h.p.at(-1).join())"; sun = pg.evaluate(P); assert all(len(h) == 4 for h in pg.evaluate('__g.H.map(h=>h.pins)'))
+    pg.click('#bpins'); assert 'Thursday' in pg.text_content('#bpins'); thu = pg.evaluate(P); assert all(a != b_ for a, b_ in zip(sun, thu)), 'every green should have a different Thursday pin'
+    tee(pg, 1); settle(pg); pg.evaluate('__g.hit(__g.st.ref,0,false)'); settle(pg); assert pg.evaluate('__g.loadSave().day') == 0
+    pg.evaluate('__g.home()'); pg.click('#bpins'); pg.click('#bpins'); pg.click('#bpins'); assert 'Sunday' in pg.text_content('#bpins')
+    pg = kill(pg); cont(pg); settle(pg, 4); assert pg.evaluate(P) == thu, 'a round in progress keeps its own pins'
+    pg.evaluate("__g.st.live=false;localStorage.setItem('kev.round',JSON.stringify({v:2,hole:2,scores:[4,5,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],list:[...Array(18).keys()]}))")
+    pg = kill(pg); cont(pg); settle(pg, 8); assert pg.evaluate(P) == thu and pg.evaluate('__g.st.hole') == 2, 'a version 2 save plays Thursday pins'
+    pg.context.close()
+
     # landscape panel only where landscape is short
     pg = page(b, 844, 390); assert pg.is_visible('#turn'); pg.context.close()
     pg = page(b, 390, 844); assert not pg.is_visible('#turn'); assert not pg.is_visible('#dbg'); pg.context.close()
@@ -76,7 +87,7 @@ with sync_playwright() as p:
     n = pg.evaluate("caches.keys().then(async k=>{let n=0;for(const c of k)n+=(await (await caches.open(c)).keys()).length;return n})"); assert n >= 20, n
     pg.reload(); wait_ready(pg); assert pg.evaluate('!!navigator.serviceWorker.controller')
     pg.context.set_offline(True); pg.reload(); wait_ready(pg)
-    pg.evaluate('window.__manual=1;__g.renderer.setAnimationLoop(null)'); tee(pg, 12); settle(pg); pg.evaluate('__g.hit(__g.st.ref,0,false)'); settle(pg); assert state(pg)['strokes'] == 1
+    pg.evaluate('window.__manual=1;__g.renderer.setAnimationLoop(null)'); tee(pg, 12); settle(pg); pg.evaluate('__g.st.wind=[0,0];__g.st.mph=0;__g.hit(__g.st.ref,0,false)')   # calm: 12 is a shallow green over the creek; settle(pg); assert state(pg)['strokes'] == 1
     assert not pg.is_visible('#bupd'), 'no update should be offered on a fresh install'
     print('offline ok,', n, 'files cached'); b.close()
 assert not errors, errors

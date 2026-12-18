@@ -8,7 +8,8 @@ with course/overrides.geojson applied when it exists."""
 import json, pathlib, sys
 import cv2, numpy as np, rasterio
 from rasterio.merge import merge
-from shapely.geometry import shape
+from shapely.geometry import shape, mapping
+from shapely.ops import transform
 
 root = pathlib.Path(__file__).resolve().parents[2]; cache = root / 'pipeline/cache'
 sys.path.insert(0, str(root / 'pipeline/v2')); from fetch import BOX
@@ -33,7 +34,12 @@ def kind(p):
 def features():
     F = json.load(open(cache / 'osm_course.geojson'))['features']
     ov = root / 'course/overrides.geojson'
-    if ov.exists(): F = [f for f in F if f['properties']['osm_id'] not in {o['properties'].get('replaces') for o in json.load(open(ov))['features']}] + json.load(open(ov))['features']
+    if ov.exists():
+        from bake import to_utm
+        O = json.load(open(ov))['features']
+        for o in O:   # overrides are in game metres unless they say EPSG:26917; the photo is in UTM
+            if o['properties'].get('crs') != 'EPSG:26917': o['geometry'] = mapping(transform(lambda x, z, *_: to_utm(np.asarray(x), np.asarray(z)), shape(o['geometry'])))
+        F = [f for f in F if f['properties'].get('osm_id') not in {o['properties'].get('replaces') for o in O}] + O
     return F
 
 def draw(img, tr, F, width):
@@ -54,7 +60,7 @@ def course():
     cv2.imwrite(str(cache / 'overlay_course.jpg'), draw(img, tr, F, 2), [cv2.IMWRITE_JPEG_QUALITY, 88]); print('wrote overlay_course.jpg')
 
 def hole(n, img=None, tr=None):
-    """One hole at 0.3 m per pixel, with the game's tee marker and pin (from public/course/course.json) as yellow and red rings."""
+    """One hole at 0.3 m per pixel, with the game's tee marker (yellow ring) and its four pins, Thursday to Sunday, numbered 1 to 4 (red rings), from public/course/course.json."""
     from bake import to_utm
     from pyproj import Transformer
     c = json.load(open(root / 'public/course/course.json')); h = c['holes'][n - 1]
@@ -65,7 +71,10 @@ def hole(n, img=None, tr=None):
     crop = img[max(r0, 0):r1, max(c0, 0):c1].copy(); off = np.array([max(c0, 0), max(r0, 0)])
     P = np.array([inv * tuple(q) for q in pts]) - off
     cv2.polylines(crop, [P.round().astype(np.int32)], False, (60, 60, 255), 2, cv2.LINE_AA)
-    cv2.circle(crop, tuple(P[0].round().astype(int)), 9, (0, 255, 255), 3, cv2.LINE_AA); cv2.circle(crop, tuple(P[-1].round().astype(int)), 9, (0, 0, 255), 3, cv2.LINE_AA)
+    cv2.circle(crop, tuple(P[0].round().astype(int)), 9, (0, 255, 255), 3, cv2.LINE_AA)
+    for d, (x, z) in enumerate(h.get('pins', [h['p'][-1]])):   # Thursday to Sunday, numbered 1 to 4
+        q = (np.array(inv * tuple(to_utm(x, z))) - off).round().astype(int); cv2.circle(crop, tuple(q), 7, (0, 0, 255), 2, cv2.LINE_AA)
+        cv2.putText(crop, str(d + 1), tuple(q + (9, -6)), 0, .7, (0, 0, 0), 4, cv2.LINE_AA); cv2.putText(crop, str(d + 1), tuple(q + (9, -6)), 0, .7, (255, 255, 255), 2, cv2.LINE_AA)
     k = 1400 / max(crop.shape[:2]); crop = cv2.resize(crop, None, fx=min(1, k), fy=min(1, k), interpolation=cv2.INTER_AREA)
     cv2.putText(crop, f"{n}  {h['name']}  par {h['par']}  {h['yd']} yd", (14, 40), 0, 1.1, (0, 0, 0), 5, cv2.LINE_AA); cv2.putText(crop, f"{n}  {h['name']}  par {h['par']}  {h['yd']} yd", (14, 40), 0, 1.1, (255, 255, 255), 2, cv2.LINE_AA)
     d = root / 'docs/holes'; d.mkdir(parents=True, exist_ok=True); cv2.imwrite(str(d / f'hole-{n:02}.jpg'), crop, [cv2.IMWRITE_JPEG_QUALITY, 74]); print('wrote', f'hole-{n:02}.jpg')

@@ -31,7 +31,7 @@ export function predict(p, dir, c, s, la0) { // where the ball first lands, no w
 }
 
 // softness, friction, rolling deceleration (m/s2), speed kept after a bounce
-const SURF = { green: [1, .40, .50, 1], fairway: [.75, .40, 1.5, .96], rough: [.9, .5, 3.4, .62], straw: [.8, .5, 2.6, .66], bunker: [1, .9, 7.5, .22], water: [0, 1, 9, .1] };
+const SURF = { green: [1, .40, .50, 1], collar: [.85, .40, .85, .98], fairway: [.75, .40, 1.5, .96], rough: [.9, .5, 3.4, .62], straw: [.8, .5, 2.6, .66], bunker: [1, .9, 7.5, .22], water: [0, 1, 9, .1] };
 export const GREEN_DECEL = SURF.green[2];
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283 * Math.random());
 

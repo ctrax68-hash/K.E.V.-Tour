@@ -1,22 +1,26 @@
 """Phase 2: build the game's course files from source data instead of screenshots.
-Run from the repo root, after fetch.py and osm.py:  python3 pipeline/v2/bake.py
+Run from the repo root, after fetch.py, osm.py, lidar.py and trees.py:  python3 pipeline/v2/bake.py
 Writes public/course/{height.png, surf.png, surf2.png, shade.webp, course.json} and pipeline/cache/bake_report.json.
 
 Inputs
 - Ground: USGS 1 m DEM from the 2018-19 lidar survey (pipeline/cache/dem_1m.tif).
 - Surfaces, holes, bridges, clubhouse: OpenStreetMap (pipeline/cache/osm_course.geojson), © OpenStreetMap contributors, ODbL.
 - Corrections: course/overrides.geojson (game frame metres or UTM 17N, see that file), applied on top of OpenStreetMap.
-- Card yardages and names: course/facts.json.
+- Card yardages and names: course/facts.json. Pin areas per day: course/pins.json.
+- Trees: pipeline/cache/trees_2025.json (lidar treetops still standing in the 25 Sep 2025 photo, from trees.py).
+- Scoreboards and the clubhouse oak: OpenStreetMap nodes (pipeline/cache/osm.xml).
 
 Frame: metres on the ground, x east, z south, true north, origin 33.4996, -82.0224. That is UTM 17N turned by the
 grid convergence at the origin and divided by the UTM scale factor there. v1 used the same frame to within about 2 m.
 
 Greens and their surrounds come from the lidar ground points themselves: a local plane fitted at every 0.5 m with a
 Gaussian weight of 1.5 m, so slopes are as surveyed, not limited. course.json `greens` gives the game what it needs to
-apply the "Softer greens" switch (today's limit: the steepest 15% of each green at 3.2%) at load time.
+apply the "Softer greens" switch (today's limit: the steepest 15% of each green at 3.2%) at load time. Bunkers are
+fitted the same way with a 0.75 m weight, so their depth and lips are as surveyed (bake_report.json `bunkers`).
 
 Estimated, not measured (PLAN.md section 2, part C): green contours where the greens were rebuilt after the survey
-(1, 8, 15 and 16 before 2025), tree kinds, azalea beds, bunker depth, and tees built since the 2018-19 survey."""
+(1, 8, 15 and 16 before 2025), tree kinds (pine or hardwood), azalea beds, the height of the tee pads built since the
+2018-19 survey (11, 13, 15; see the overrides), the collar width, and each pin's spot within its area."""
 import json, math, pathlib, sys
 import cv2, numpy as np, rasterio, shapely
 from scipy import ndimage as nd
@@ -61,7 +65,8 @@ def ground():
 
 # ---------- greens from the lidar ground points (2.3)
 GSIG = 1.5   # metres: Gaussian weight of the local plane fit
-def green_fit(near):
+def green_fit(near, sig=None):
+    sig = sig or GSIG
     """Local weighted plane fit of the lidar ground points at every grid cell where near is set. Returns heights (nan elsewhere)."""
     P = np.load(cache / 'ground_pts.npz'); gx, gz = to_game(P['x'], P['y']); z = P['z']
     ci, cj = np.floor((gx + H0) / R).astype(int), np.floor((gz + H0) / R).astype(int)
@@ -69,7 +74,7 @@ def green_fit(near):
     k = cj[ok] * N + ci[ok]; z0 = float(np.median(z[ok]))
     n = np.bincount(k, minlength=N * N).reshape(N, N).astype(np.float32)
     sz = np.bincount(k, z[ok] - z0, minlength=N * N).reshape(N, N).astype(np.float32)
-    r = int(3 * GSIG / R); u = np.arange(-r, r + 1) * R; g0 = np.exp(-u ** 2 / (2 * GSIG ** 2)).astype(np.float32); g1 = (u * g0).astype(np.float32); g2 = (u * u * g0).astype(np.float32)
+    r = int(3 * sig / R); u = np.arange(-r, r + 1) * R; g0 = np.exp(-u ** 2 / (2 * sig ** 2)).astype(np.float32); g1 = (u * g0).astype(np.float32); g2 = (u * u * g0).astype(np.float32)
     C = lambda a, kx, kz: cv2.sepFilter2D(a, -1, kx[::-1].copy(), kz[::-1].copy(), borderType=cv2.BORDER_CONSTANT)
     s0, sx, sy, sxx, syy, sxy = C(n, g0, g0), C(n, g1, g0), C(n, g0, g1), C(n, g2, g0), C(n, g0, g2), C(n, g1, g1)
     t0, tx, ty = C(sz, g0, g0), C(sz, g1, g0), C(sz, g0, g1)
@@ -144,6 +149,63 @@ def greens_for_game(A, gp, GP, Hf, rep):
         out.append([round(c.x, 1), round(c.y, 1), round(r, 1), round(mean, 3), round(k, 3)])
     return out
 
+def bunker_report(A, bk, Hb, rep):
+    """Floor depth below the rim (0 to 1.5 m outside) and lip height above the ground 3 to 6 m out, as surveyed and as the game draws it."""
+    rows = []
+    for b in bk:
+        if b.area < 20: continue
+        ring = lambda a, c: b.buffer(c).difference(b.buffer(a))
+        def pts(gm, step=.5):
+            x0, z0, x1, z1 = gm.bounds; xs, zs = np.meshgrid(np.arange(x0, x1, step), np.arange(z0, z1, step)); k = shapely.contains_xy(gm, xs, zs); return xs[k], zs[k]
+        core = b.buffer(-.8); core = core if not core.is_empty else b
+        P = {k: pts(g) for k, g in (('rim', ring(0, 1.5)), ('floor', core), ('out', ring(3, 6)))}
+        sv = lambda k: Hb[np.clip(((P[k][1] + H0) / R).astype(int), 0, N - 1), np.clip(((P[k][0] + H0) / R).astype(int), 0, N - 1)]
+        gv = lambda k: h_at(A, *P[k])
+        if any(len(P[k][0]) == 0 for k in P): continue
+        s_ = {k: sv(k) for k in P}; g_ = {k: gv(k) for k in P}
+        rows.append(dict(x=round(b.centroid.x, 1), z=round(b.centroid.y, 1), area_m2=round(b.area), depth_survey_m=round(float(np.nanmedian(s_['rim']) - np.nanpercentile(s_['floor'], 20)), 2),
+                         depth_game_m=round(float(np.median(g_['rim']) - np.percentile(g_['floor'], 20)), 2), lip_survey_m=round(float(np.nanmedian(s_['rim']) - np.nanmedian(s_['out'])), 2),
+                         lip_game_m=round(float(np.median(g_['rim']) - np.median(g_['out'])), 2)))
+    rep['bunkers'] = rows
+
+def place_pins(spec, gpoly, frm, S, slope):
+    """Each pin in its area of the green: at least 3.5 m in from the edge, at most 3% slope, 8 m from the others. Where no
+    such spot exists the limits ease to 3.2 m and 3.4%, a margin inside the audit's 3 m and 3.5%, which reads the 16-bit
+    images the game ships rather than this 0.5 m grid."""
+    x0, z0, x1, z1 = gpoly.bounds; i0, i1 = int((z0 + H0) / R), int((z1 + H0) / R) + 1; j0, j1 = int((x0 + H0) / R), int((x1 + H0) / R) + 1
+    xs, zs = X[i0:i1, j0:j1], Z[i0:i1, j0:j1]; inside = shapely.contains_xy(gpoly, xs, zs)
+    ok = inside & (S['green'][i0:i1, j0:j1] > 3.5) & (slope[i0:i1, j0:j1] <= .03)
+    c = np.array(gpoly.centroid.coords[0]); u = c - np.asarray(frm, float); u /= np.linalg.norm(u); v = np.array([u[1], -u[0]])   # v points left
+    al, ac = (xs - c[0]) * u[0] + (zs - c[1]) * u[1], (xs - c[0]) * v[0] + (zs - c[1]) * v[1]
+    A, Cc = al[inside], ac[inside]; amin, amax, cmin, cmax = A.min(), A.max(), Cc.min(), Cc.max()
+    out, src = [None] * len(spec), [None] * len(spec)
+    for ix in sorted(range(len(spec)), key=lambda i: spec[i][1] == 'estimated'):   # pins with a source first
+        area, why = spec[ix]
+        fb, lr = area.split('-'); fa = {'front': .27, 'middle': .5, 'back': .73}[fb]; fc = {'left': .73, 'centre': .5, 'right': .27}[lr]
+        ta, tc = amin + (amax - amin) * fa, cmin + (cmax - cmin) * fc
+        d = np.hypot(al - ta, ac - tc); sep = np.ones_like(ok)
+        for q in out:
+            if q: sep &= np.hypot(xs - q[0], zs - q[1]) >= 8
+        eased = inside & (S['green'][i0:i1, j0:j1] > 3.2) & (slope[i0:i1, j0:j1] <= .034); note = ''
+        tiers = [(ok & sep, '', 8), (eased & sep, ' (eased to 3.2 m from the edge and 3.4%)', 8), (eased & sep, ' (eased, and the nearest such spot)', 1e9), (eased, ' (eased, under 8 m from another pin)', 1e9), (inside, ' (no spot under 3.4%)', 1e9)]
+        cand, note = next((c_, n_) for c_, n_, lim in tiers if c_.any() and np.where(c_, d, 1e9).min() <= lim)
+        k = np.unravel_index(np.where(cand, d, 1e9).argmin(), d.shape); out[ix] = [round(float(xs[k]), 2), round(float(zs[k]), 2)]
+        src[ix] = (f"{area}: {'estimated' if why == 'estimated' else 'area from ' + why + ', spot estimated'}; {d[k]:.1f} m from the area's centre, slope {slope[i0:i1, j0:j1][k] * 100:.1f}%{note}")
+    return out, src
+
+def osm_nodes():
+    """Scoreboards (board_type=sport) and the clubhouse oak ("The Tree") straight from the OpenStreetMap extract."""
+    import xml.etree.ElementTree as ET
+    from pyproj import Transformer
+    t = Transformer.from_crs('EPSG:4326', 'EPSG:26917', always_xy=True); boards, oak = [], None
+    for n in ET.parse(cache / 'osm.xml').getroot().iter('node'):
+        tg = {x.get('k'): x.get('v') for x in n.iter('tag')}
+        if tg.get('board_type') != 'sport' and tg.get('name') != 'The Tree': continue
+        x, z = to_game(*t.transform(float(n.get('lon')), float(n.get('lat')))); x, z = round(float(x), 1), round(float(z), 1)
+        if tg.get('name') == 'The Tree': oak = [x, z]
+        else: boards.append([x, z, float(tg.get('direction', '0').split(';')[0]), 1 if tg.get('name') == 'Main Leader Board' else 0])
+    return boards, oak
+
 def main():
     facts = json.load(open(root / 'course/facts.json')); F, O = features(); rep = {'holes': [], 'notes': []}
     # holes: OpenStreetMap hole lines, tee first, pin last. Main course holes have names; the par 3 course's do not.
@@ -209,8 +271,11 @@ def main():
         sd = S['water'][y0:y1, x0:x1]; t = np.clip((sd + 2.2) / 2.2, 0, 1); t = t * t * (3 - 2 * t)
         near = cv2.dilate(mm.astype(np.uint8), np.ones((13, 13))) > 0
         H[y0:y1, x0:x1] = np.where(near, hh * (1 - t) + L * t, hh)
-    # bunkers: one standard shape (estimated)
-    sb = S['bunk']; t = np.clip(sb / 2.6, 0, 1); H -= .75 * t * t * (3 - 2 * t); H += .22 * np.exp(-((sb + .9) / .8) ** 2)
+    # bunkers: as surveyed. The ground points fitted with a tighter 0.75 m weight keep each floor and lip; full strength inside
+    # and to 1.5 m outside the edge, fading out by 3 m. (Before Phase 2.3 a standard 0.75 m bowl was cut on top of the survey.)
+    nb_ = cv2.dilate((S['bunk'] > -3.5).astype(np.uint8), np.ones((5, 5))) > 0
+    Hb, _ = green_fit(nb_, .75); Hb[np.abs(Hb - H) > 2.5] = np.nan
+    t = np.clip((S['bunk'] + 3) / 1.5, 0, 1); t = np.where(np.isnan(Hb), 0, t * t * (3 - 2 * t)); H = np.where(t > 0, H * (1 - t) + np.nan_to_num(Hb) * t, H)
     H = cv2.GaussianBlur(H.astype(np.float32), (0, 0), 1.0).astype(np.float64)
     # slope as the game sees it (the 1024 grid), for choosing pins
     A1 = cv2.resize(H.astype(np.float32), (1024, 1024), interpolation=cv2.INTER_AREA); gy, gx = np.gradient(A1, 2 * H0 / 1024)
@@ -220,7 +285,7 @@ def main():
     # holes: card length from the tee marker to the middle of the green, along the corners
     greens = [f['g'] for f in F if kind(f['properties']) == 'green']
     tees = [f['g'] for f in F if kind(f['properties']) == 'tee']
-    holes, gp = [], []
+    holes, gp = [], []; PINS = json.load(open(root / 'course/pins.json'))
     for n in range(1, 19):
         f = facts['holes'][n - 1]; L = lines[n].copy(); pin = L[-1]
         gpoly = min(greens, key=lambda q: q.distance(Point(*pin))); gp.append(gpoly); mid = np.array(gpoly.centroid.coords[0])
@@ -228,18 +293,22 @@ def main():
         first = corners[0] if len(corners) else mid; u = (L[0] - first) / np.linalg.norm(L[0] - first)
         want = f['yards'] * YD - run; tee = first + u * want      # slide the tee marker along the opening line to the card length
         moved = math.dist(tee, L[0]); pad = min(tees, key=lambda q: q.distance(Point(*tee))); off = pad.distance(Point(*tee))
-        # pin: a flat spot near the middle of the green (one per green until 2.7 adds four)
-        r = np.hypot(X - pin[0], Z - pin[1]); ok = (r < 14) & (S['green'] > 3.6) & (slope < .024)
-        if not ok.any(): ok = (r < 30) & (S['green'] > 3) & (slope < .03)    # steep greens: anywhere on the green under 3%
-        if not ok.any(): ok = (r < 30) & (S['green'] > 2.5)
-        c = np.where(ok, r + slope * 120, 1e9); j = np.unravel_index(c.argmin(), c.shape); pn = (float(X[j]), float(Z[j]))
+        # pins: four per green from course/pins.json (Thursday to Sunday); the game's default is Thursday's
+        pins, pin_src = place_pins(PINS['holes'][str(n)], gpoly, corners[-1] if len(corners) else tee, S, slope)
+        pn = tuple(pins[0])
         P = [[round(float(tee[0]), 2), round(float(tee[1]), 2)]] + [[round(float(x), 2), round(float(z), 2)] for x, z in corners] + [[round(pn[0], 2), round(pn[1], 2)]]
-        holes.append(dict(n=n, par=f['par'], yd=f['yards'], name=f['name'], p=P))
+        holes.append(dict(n=n, par=f['par'], yd=f['yards'], name=f['name'], p=P, pins=pins, pin_src=pin_src))
         rep['holes'].append(dict(n=n, map_yd=round((sum(math.dist(a, b) for a, b in zip(L[:-1], L[1:-1])) + math.dist(L[-2], mid)) / YD, 1), tee_moved_m=round(moved, 1), tee_off_pad_m=round(off, 1), drop_ft=round((hat(*pn) - hat(*tee)) * 3.281)))
-    # tees: level pad, built up where the tee is newer than the survey (estimated)
+    # tees: level a small pad at each marker as surveyed; tees built since the survey are levelled pads from the overrides file
+    built = {o['properties']['hole']: o for o in O if o['properties'].get('kind') == 'tee' and 'hole' in o['properties']}
     for h in holes:
-        (x, z), (x2, z2) = h['p'][0], h['p'][1]; L = math.hypot(x2 - x, z2 - z); ah = hat(x + (x2 - x) / L * 22, z + (z2 - z) / L * 22); up = ah - hat(x, z) > 2.5; y = ah + .2 if up else hat(x, z)
-        r = np.hypot(X - x, Z - z); t = np.clip(((22 if up else 10.5) - r) / (11 if up else 4), 0, 1); t = t * t * (3 - 2 * t); H = H * (1 - t) + y * t
+        x, z = h['p'][0]
+        if h['n'] in built:
+            pg = built[h['n']]['g']; m = raster([pg]); lv = built[h['n']]['properties'].get('level'); y = float(np.percentile(H[m], 95)) if lv == 'top' else float(H[m].mean()) if lv == 'mean' else float(built[h['n']]['properties']['y'])
+            d = sdf(m); t = np.clip((d + 2.5) / 2.5, 0, 1); t = t * t * (3 - 2 * t); H = H * (1 - t) + y * t
+            rep['notes'].append(f"tee {h['n']}: pad built since the survey, levelled at {y:.2f} m (estimated)")
+        else:
+            y = hat(x, z); r = np.hypot(X - x, Z - z); t = np.clip((10.5 - r) / 4, 0, 1); t = t * t * (3 - 2 * t); H = H * (1 - t) + y * t
     clear = np.full((N, N), 255, np.uint8)
     for h in holes:
         (x, z), (x2, z2) = h['p'][0], h['p'][1]; L = math.hypot(x2 - x, z2 - z); ux, uz = (x2 - x) / L, (z2 - z) / L; a = (X - x) * ux + (Z - z) * uz + 4; b = -(X - x) * uz + (Z - z) * ux
@@ -248,7 +317,7 @@ def main():
         cv2.polylines(clear, [np.array([((px + H0) / R, (pz + H0) / R) for px, pz in h['p']], np.int32)], False, 0, 1)
     dcl = cv2.distanceTransform(clear, cv2.DIST_L2, 5) * R
 
-    # ---------- trees (estimated, Phase 2.6 replaces them with lidar treetops): mapped trees, then scatter in the woods
+    # ---------- trees
     def poisson(mask, sp, seed):
         r = np.random.RandomState(seed); ys, xs = np.where(mask[::4, ::4]); k = r.permutation(len(xs)); pts = np.c_[xs * 4 * R - H0, ys * 4 * R - H0] + r.rand(len(xs), 2) * 2; pts = pts[k]
         cell = {}; o = []
@@ -259,20 +328,22 @@ def main():
         return o
     sw = S['wood']; ban = (S['water'] > -3) | (S['green'] > -7.5) | (S['bunk'] > -4) | (S['fair'] > -3) | (dcl < 12)
     e1 = (sw > 1.5) & (sw < 26) & ~ban & (dc < 190); e2 = (sw >= 26) & ~ban & (dc < 190); e3 = (dc >= 190) & (dc < 330) & (sw > 2)
-    # trees: lidar treetops with their measured height (2018-19). Kind is estimated from crown shape: a wide crown for
-    # its height reads as a hardwood, a narrow one as a pine. Trees lost since the survey are Phase 2.6.
-    TT = json.load(open(cache / 'treetops.json'))['trees']; tx, tz = to_game(np.array([t[0] for t in TT]), np.array([t[1] for t in TT]))
-    trees = []; nb = 0
-    for x, z, (_, _, h, cr, _) in zip(tx, tz, TT):
+    # trees: lidar treetops with their measured height (2018-19), kept only where the 25 Sep 2025 photo still shows canopy
+    # (pipeline/v2/trees.py). Pine or hardwood comes from near-infrared and crown shape, an estimate; the art variant within
+    # each kind is random.
+    boards, oak = osm_nodes(); TT = [t for t in json.load(open(cache / 'trees_2025.json'))['trees'] if t['standing']]; tx, tz = to_game(np.array([t['E'] for t in TT]), np.array([t['N'] for t in TT]))
+    trees = []; nb = 0; kinds = {'pine': 0, 'hardwood': 0}
+    for x, z, t in zip(tx, tz, TT):
+        h = t['h']
         if abs(x) > H0 - 1 or abs(z) > H0 - 1: continue
         i, j = int((z + H0) / R), int((x + H0) / R)
-        if dc[i, j] > 330: continue
-        if ban[i, j]: nb += 1; continue                 # on a fairway, green, bunker or water today, or in a tee shot
-        u = rs.rand()
-        if h < 11: ty = 6 if u < .5 else 5                                  # small: dogwood or young hardwood
-        elif cr / h > .2: ty = 5 if u < .6 else 7                           # broad crown: hardwood
-        else: ty = int(rs.randint(0, 5))                                    # pine
+        if dc[i, j] > 330 and not (oak and math.dist((x, z), oak) < 12): continue
+        if ban[i, j] and not (oak and math.dist((x, z), oak) < 12): nb += 1; continue   # on a fairway, green, bunker or water today, or in a tee shot
+        if oak and math.dist((x, z), oak) < 12: trees.append((round(float(x), 1), round(float(z), 1), 5, round(min(h, 40), 1))); kinds['hardwood'] += 1; continue
+        if t['kind'] == 'pine' and h >= 11: ty = int(rs.randint(0, 5)); kinds['pine'] += 1
+        else: ty = (6 if rs.rand() < .5 else 5) if h < 11 else (5 if rs.rand() < .6 else 7); kinds['hardwood'] += 1
         trees.append((round(float(x), 1), round(float(z), 1), ty, round(min(h, 40), 1)))
+    rep['notes'].append(f"tree kinds {kinds}; oak trees kept: {sum(1 for t in trees if oak and math.dist(t[:2], oak) < 12)}")
     rep['notes'].append(f'trees {len(trees)} from lidar treetops, {nb} dropped on play areas')
     # azaleas by zone (estimated)
     hp = lambda n, k=-1: holes[n - 1]['p'][k]
@@ -330,9 +401,9 @@ def main():
     cv2.imwrite(str(out / 'shade.webp'), (shade * 255).round().astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 72])
     HN = 1024; h1 = rs2(H, HN); lo, hi = math.floor(float(h1.min())) - 1., math.ceil(float(h1.max())) + 1.
     v = np.clip((h1 - lo) / (hi - lo) * 65535, 0, 65535).round().astype(np.uint32)
-    gr = greens_for_game(v.astype(np.float64) / 65535 * (hi - lo) + lo, gp, GP, Hf, rep)
+    Ag = v.astype(np.float64) / 65535 * (hi - lo) + lo; gr = greens_for_game(Ag, gp, GP, Hf, rep); bunker_report(Ag, bk, Hb, rep)
     cv2.imwrite(str(out / 'height.png'), np.dstack([np.zeros_like(v), v & 255, v >> 8]).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 9])
-    json.dump(dict(half=H0, lo=lo, hi=hi, sun=[-math.cos(ang) * math.cos(el), math.sin(el), -math.sin(ang) * math.cos(el)], holes=holes, greens=gr, bridges=bridges, house=house, reflect=reflect,
+    json.dump(dict(half=H0, lo=lo, hi=hi, sun=[-math.cos(ang) * math.cos(el), math.sin(el), -math.sin(ang) * math.cos(el)], holes=holes, greens=gr, bridges=bridges, house=house, boards=boards, oak=oak, reflect=reflect,
                    trees=[v for t in trees for v in t], az=[v for t in az for v in t], src='pipeline/v2'), open(out / 'course.json', 'w'), separators=(',', ':'))
     json.dump(rep, open(cache / 'bake_report.json', 'w'), indent=1)
     for h in rep['holes']: print(h)

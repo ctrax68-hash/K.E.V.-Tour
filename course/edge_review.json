@@ -1,0 +1,14 @@
+{
+ "note": "Edges checked by eye on the 25 Sep 2025 aerial photo where pipeline/v2/edges.py measured them more than 1 m out on average. 'trace' means the photo outline was right and replaces the map; 'keep' means the map was right and the photo measurement was spoiled, for the reason given. Reviewed December 2026.",
+ "w856563250": {"do": "trace", "why": "sand sits about 1 m inside the mapped outline all round"},
+ "w1380116609": {"do": "trace", "why": "sand sits about 1 m inside the mapped outline all round"},
+ "w1380116610": {"do": "trace", "why": "sand sits about 1 m inside the mapped outline all round"},
+ "w927438750": {"do": "keep", "why": "the lower half of the bunker is under tree canopy in the photo, so it cannot be measured"},
+ "w1380432944": {"do": "keep", "why": "the photo outline runs into the neighbouring bunker and a path; the mapped edge follows the sand"},
+ "w1380432945": {"do": "keep", "why": "the photo outline runs into the neighbouring bunker; the mapped edge follows the sand"},
+ "w1380432946": {"do": "keep", "why": "the photo outline runs along a bright path; the mapped edge follows the sand"},
+ "w1381010973": {"do": "keep", "why": "tree shadow over the far bank and pale shallow water near the green; the mapped edge follows the bank"},
+ "w1381010974": {"do": "keep", "why": "only a tree shadow at the south-west corner differs; elsewhere within 0.5 m"},
+ "w1381011854": {"do": "keep", "why": "only tree shadows on the east bank differ; elsewhere within 0.5 m"},
+ "w1381013284": {"do": "keep", "why": "a long creek under trees for most of its length; the open stretches match"}
+}

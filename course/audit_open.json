@@ -1,0 +1,9 @@
+{
+ "note": "Audit fails waiting for a decision by the owner, each with the evidence in course/provenance.md. The deploy gate (tools/audit.py --gate) fails on any other fail, and on any check listed here that now passes, so this list cannot go stale. This list does not change a tolerance or a fact; the audit report still shows these as FAIL. Empty it once each is settled by a source.",
+ "open": [
+  {"hole": "1", "check": "carry to clear fairway bunkers, yd", "why": "Mapped bunker edge, checked on the 2025 photo, needs 312 yd from the back tee; AP 2026 and mastersupdates say 317. Either the published figure uses another start point or the bunker grew after the photo."},
+  {"hole": "3", "check": "green wide, yd", "why": "The published 40 yd has no source. The mapped green is 30 yd wide and the 2025 photo agrees within a metre."},
+  {"hole": "All", "check": "average green, sq ft", "why": "4.2% over 6486. The photo cannot separate the collar from the green in September, so there is no evidence to shrink the greens."},
+  {"hole": "All", "check": "fairway, acres", "why": "The published 79 acres has no source. Mapped fairway (OSM, checked on the photo) is 63 acres; the gap may be how the second cut is counted."}
+ ]
+}

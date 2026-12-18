@@ -54,7 +54,7 @@ export const grad = (x, z) => [bil(GX, x, z, W.N, C), bil(GZ, x, z, W.N, C)];
 export const sd = (n, x, z) => (bil(SF[n], x, z, W.M, Q) - 127.5) / 127.5 * 8;
 export function lie(x, z) {
   if (sd('water', x, z) > 0) return 'water'; if (sd('bunk', x, z) > .1) return 'bunker';
-  if (sd('green', x, z) > 0) return 'green'; if (sd('fair', x, z) > 0) return 'fairway';
+  const g = sd('green', x, z); if (g > 0) return 'green'; if (g > -.9) return 'collar'; if (sd('fair', x, z) > 0) return 'fairway';
   return sd('wood', x, z) > 1 ? 'straw' : 'rough';
 }
 
@@ -241,6 +241,17 @@ export async function loadWorld(onProgress, opts = {}) {
     box(24, 8, 15, 0, 4, 0, wh); box(30, .5, 21, 0, 4.1, 0, wh); box(30, .4, 21, 0, 7.9, 0, wh); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) box(.5, 8, .5, -14.4 + i * 3.6, 4, s * 10, wh); for (let i = 0; i < 6; i++) for (const f of [1.9, 6]) for (const s of [-1, 1]) box(1.3, 2.2, .1, -10 + i * 4, f, s * 7.56, dk);
     const r = new T.Mesh(new T.ConeGeometry(19, 4.6, 4, 1).rotateY(Math.PI / 4), rf); r.scale.set(1.12, 1, .78); r.position.y = 10.4; g.add(r); box(3.4, 2.6, 3.4, 0, 12.6, 0, wh); const c2 = new T.Mesh(new T.ConeGeometry(3, 1.8, 4).rotateY(Math.PI / 4), rf); c2.position.y = 14.8; g.add(c2); for (const s of [-1, 1]) { box(34, 5, 11, s * 30, 2.5, 0, wh); box(35, .8, 12, s * 30, 5.3, 0, rf); }
     const hs = course.house; g.position.set(hs.x, hAt(hs.x, hs.z) - .3, hs.z); g.rotation.y = hs.rot; scene.add(g); }
+
+  // scoreboards from the map (positions and facing from OpenStreetMap; sizes estimated). Plain boards, no marks.
+  { const bc = document.createElement('canvas'); bc.width = 256; bc.height = 96; const bx = bc.getContext('2d'); bx.fillStyle = '#1f4a33'; bx.fillRect(0, 0, 256, 96); bx.fillStyle = '#f2f1ea';
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 10; c++) bx.fillRect(14 + c * 23.5, 10 + r * 13.5, 19, 9);
+    const face = new T.MeshLambertMaterial({ map: new T.CanvasTexture(bc) }), frame = new T.MeshLambertMaterial({ color: 0x1a3d2a });
+    for (const [x, z, dir, main] of course.boards || []) {
+      const w = main ? 16 : 6, h = main ? 5 : 2.4, up = main ? 2 : 1, g = new T.Group(), y = hAt(x, z), a = dir * Math.PI / 180;
+      const b = new T.Mesh(new T.BoxGeometry(w, h, .35), [frame, frame, frame, frame, face, frame]); b.position.y = up + h / 2; g.add(b);
+      for (const s of [-1, 1]) { const p = new T.Mesh(new T.BoxGeometry(.3, up + h, .3), frame); p.position.set(s * (w / 2 - .4), (up + h) / 2, -.3); g.add(p); }
+      g.position.set(x, y, z); g.rotation.y = -a + Math.PI; scene.add(g);
+    } }
 
   // grass blades around the player
   const BN = 9000, bg = new T.InstancedBufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, 0, 1, 0]), 3)); const bP = new T.InstancedBufferAttribute(new Float32Array(BN * 4), 4), bC = new T.InstancedBufferAttribute(new Float32Array(BN * 3), 3); bg.setAttribute('iP', bP); bg.setAttribute('iC', bC);

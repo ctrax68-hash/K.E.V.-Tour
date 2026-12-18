@@ -25,7 +25,17 @@
   "split": "https://www.todays-golfer.com/news-and-events/majors/the-masters/crazy-facts-from-augusta-national-the-masters/ (32 greenside, 12 fairway, none on 14)",
   "card": "https://sportsbrackets.net/2026/03/26/2026-masters-printable-scorecard-tv-schedule-full-tournament-field/",
   "h1": "https://mastersupdates.com/masters-2026-scorecard/",
-  "g16": "https://sports.yahoo.com/articles/masters-2026-forgotten-history-behind-130844015.html"
+  "g16": "https://sports.yahoo.com/articles/masters-2026-forgotten-history-behind-130844015.html",
+  "ap2026": "https://www.usnews.com/news/sports/articles/2026-04-02/masters-26-a-hole-by-hole-look-at-augusta-national (AP 2026 hole-by-hole)",
+  "fox2026": "https://www.foxsports.com/articles/golf/masters-26-a-holebyhole-look-at-augusta-national (AP 2026 via Fox Sports)",
+  "friedegg3": "https://www.thefriedegg.com/articles/augusta-national-golf-club-3-flowering-peach",
+  "friedegg9": "https://www.thefriedegg.com/articles/augusta-national-golf-club-9-carolina-cherry",
+  "friedegg12": "https://www.thefriedegg.com/articles/augusta-national-golf-club-12-golden-bell",
+  "tg": "https://www.todays-golfer.com/news-and-events/majors/the-masters/augusta-national-hole-by-hole-course-guide/ (seen as a search-result summary for holes 10 and 15)",
+  "ygt": "https://www.yourgolftravel.com/the-masters/guide-to-augusta-national (seen as a search-result summary for hole 6)",
+  "bunkered": "https://www.bunkered.co.uk/golf-news/the-masters-hole-by-hole-augusta-national/ (seen as a search-result summary)",
+  "si16": "https://www.si.com/golf/news/feature-2021-03-29-masters-16th-hole-stats-history-memorable-moments-from-augusta-nationals-par-3-redbud",
+  "fox17": "https://www.foxnews.com/sports/a-hole-by-hole-look-at-augusta-national (seen as a search-result summary)"
  },
  "holes": [
   {
@@ -39,7 +49,19 @@
    "water": null,
    "clear_yd": 317,
    "clear_src": "h1",
-   "note": "Highest green on the course. Split of 1 fairway + 1 greenside is inferred from the 12/32 totals."
+   "note": "Highest green on the course. Split of 1 fairway + 1 greenside is inferred from the 12/32 totals.",
+   "fairway_bunker_sides": [
+    [
+     "R",
+     "ap2026"
+    ]
+   ],
+   "green_bunker_sides": [
+    [
+     "L",
+     "bunkered"
+    ]
+   ]
   },
   {
    "hole": 2,
@@ -51,7 +73,23 @@
    "green_bunkers": 2,
    "water": null,
    "rise_ft": -90,
-   "note": "Two large bunkers front the green, left and right. Tee moved 10 yd back and left in 2024."
+   "note": "Two large bunkers front the green, left and right. Tee moved 10 yd back and left in 2024.",
+   "fairway_bunker_sides": [
+    [
+     "R",
+     "fox2026"
+    ]
+   ],
+   "green_bunker_sides": [
+    [
+     "front",
+     "fox2026"
+    ],
+    [
+     "front",
+     "fox2026"
+    ]
+   ]
   },
   {
    "hole": 3,
@@ -66,7 +104,31 @@
     29,
     40
    ],
-   "note": "Green has a thin neck on the left, guarded by the one greenside bunker. Slopes right to left."
+   "note": "Green has a thin neck on the left, guarded by the one greenside bunker. Slopes right to left.",
+   "fairway_bunker_sides": [
+    [
+     "L",
+     "friedegg3"
+    ],
+    [
+     "L",
+     "friedegg3"
+    ],
+    [
+     "L",
+     "friedegg3"
+    ],
+    [
+     "L",
+     "friedegg3"
+    ]
+   ],
+   "green_bunker_sides": [
+    [
+     "L",
+     "friedegg3"
+    ]
+   ]
   },
   {
    "hole": 4,
@@ -77,7 +139,18 @@
    "fairway_bunkers": 0,
    "green_bunkers": 2,
    "water": null,
-   "note": "Bunkers front right and left side. Slopes to the front."
+   "note": "Bunkers front right and left side. Slopes to the front.",
+   "fairway_bunker_sides": [],
+   "green_bunker_sides": [
+    [
+     "R",
+     "ap2026"
+    ],
+    [
+     "L",
+     "ap2026"
+    ]
+   ]
   },
   {
    "hole": 5,
@@ -90,7 +163,18 @@
    "water": null,
    "clear_yd": 313,
    "clear_src": "media",
-   "note": "Both fairway bunkers are left. Greenside bunker is behind."
+   "note": "Both fairway bunkers are left. Greenside bunker is behind.",
+   "fairway_bunker_sides": [
+    [
+     "L",
+     "ap2026"
+    ],
+    [
+     "L",
+     "ap2026"
+    ]
+   ],
+   "green_bunker_sides": []
   },
   {
    "hole": 6,
@@ -101,7 +185,14 @@
    "fairway_bunkers": 0,
    "green_bunkers": 1,
    "water": null,
-   "note": "Elevated tee. Large bunker in front. Three tiers."
+   "note": "Elevated tee. Large bunker in front. Three tiers.",
+   "fairway_bunker_sides": [],
+   "green_bunker_sides": [
+    [
+     "front",
+     "ygt"
+    ]
+   ]
   },
   {
    "hole": 7,
@@ -124,7 +215,14 @@
    "green_bunkers": 0,
    "water": null,
    "rise_ft": 61,
-   "note": "Fairway bunker right. No greenside bunkers, mounds instead."
+   "note": "Fairway bunker right. No greenside bunkers, mounds instead.",
+   "fairway_bunker_sides": [
+    [
+     "R",
+     "ap2026"
+    ]
+   ],
+   "green_bunker_sides": []
   },
   {
    "hole": 9,
@@ -135,7 +233,18 @@
    "fairway_bunkers": 0,
    "green_bunkers": 2,
    "water": null,
-   "note": "Both bunkers left of the green. False front, three tiers."
+   "note": "Both bunkers left of the green. False front, three tiers.",
+   "fairway_bunker_sides": [],
+   "green_bunker_sides": [
+    [
+     "L",
+     "friedegg9"
+    ],
+    [
+     "L",
+     "friedegg9"
+    ]
+   ]
   },
   {
    "hole": 10,
@@ -147,7 +256,14 @@
    "green_bunkers": 1,
    "water": null,
    "low_ft": -116,
-   "note": "MacKenzie bunker sits well short of the green. Greenside bunker right. Slopes right to left."
+   "note": "MacKenzie bunker sits well short of the green. Greenside bunker right. Slopes right to left.",
+   "fairway_bunker_sides": [],
+   "green_bunker_sides": [
+    [
+     "R",
+     "tg"
+    ]
+   ]
   },
   {
    "hole": 11,
@@ -159,7 +275,14 @@
    "green_bunkers": 1,
    "water": "left",
    "rise_ft": -62,
-   "note": "Pond left of the green. Bunker right centre."
+   "note": "Pond left of the green. Bunker right centre.",
+   "fairway_bunker_sides": [],
+   "green_bunker_sides": [
+    [
+     "R",
+     "tg"
+    ]
+   ]
   },
   {
    "hole": 12,
@@ -170,7 +293,22 @@
    "fairway_bunkers": 0,
    "green_bunkers": 3,
    "water": "front",
-   "note": "Rae's Creek in front. One bunker front, two behind."
+   "note": "Rae's Creek in front. One bunker front, two behind.",
+   "fairway_bunker_sides": [],
+   "green_bunker_sides": [
+    [
+     "front",
+     "friedegg12"
+    ],
+    [
+     "back",
+     "friedegg12"
+    ],
+    [
+     "back",
+     "friedegg12"
+    ]
+   ]
   },
   {
    "hole": 13,
@@ -181,7 +319,9 @@
    "fairway_bunkers": 0,
    "green_bunkers": 4,
    "water": "front",
-   "note": "Tributary of Rae's Creek winds across the front of the green. Four bunkers behind. Tee moved back 35 yd in 2023."
+   "note": "Tributary of Rae's Creek winds across the front of the green. Four bunkers behind. Tee moved back 35 yd in 2023.",
+   "fairway_bunker_sides": [],
+   "green_bunker_sides_conflict": "Hole guides (yourgolftravel, Today's Golfer, both seen as search-result summaries) put all four greenside bunkers behind the green; Golf Monthly mentions a single bunker at the back. The 25 Sep 2025 aerial photo shows three behind the green and one to its left as seen from the fairway. Sides are not checked here until a better source is found."
   },
   {
    "hole": 14,
@@ -207,7 +347,14 @@
    "fairway_bunkers": 0,
    "green_bunkers": 1,
    "water": "front",
-   "note": "Pond in front. Bunker right. Shallow, wide green."
+   "note": "Pond in front. Bunker right. Shallow, wide green.",
+   "fairway_bunker_sides": [],
+   "green_bunker_sides": [
+    [
+     "R",
+     "bunkered"
+    ]
+   ]
   },
   {
    "hole": 16,
@@ -222,7 +369,22 @@
     45,
     null
    ],
-   "note": "Played over water. Slopes hard right to left."
+   "note": "Played over water. Slopes hard right to left.",
+   "fairway_bunker_sides": [],
+   "green_bunker_sides": [
+    [
+     "R",
+     "si16"
+    ],
+    [
+     "R",
+     "si16"
+    ],
+    [
+     "L",
+     "si16"
+    ]
+   ]
   },
   {
    "hole": 17,
@@ -233,7 +395,18 @@
    "fairway_bunkers": 0,
    "green_bunkers": 2,
    "water": null,
-   "note": "Front of tee cut by 12 yd for 2026, card went from 440 to 450. No Eisenhower Tree."
+   "note": "Front of tee cut by 12 yd for 2026, card went from 440 to 450. No Eisenhower Tree.",
+   "fairway_bunker_sides": [],
+   "green_bunker_sides": [
+    [
+     "front",
+     "fox17"
+    ],
+    [
+     "front",
+     "fox17"
+    ]
+   ]
   },
   {
    "hole": 18,
@@ -246,5 +419,6 @@
    "water": null,
    "note": "Fairway bunkers at the left elbow. Two tiers."
   }
- ]
+ ],
+ "bunker_side_note": "fairway_bunker_sides: L or R of the line of play. green_bunker_sides: L, R, front or back of the green as seen from the fairway (front/back: the bunker centre is more in front of or behind the green middle than to its side). Each with a source key. Holes and bunkers without a published side are left out. In the audit, a bunker's side around the green is one of eight sectors, scaled by the green's own reach on that side, so a corner bunker reads as e.g. 'front L' and matches a published 'front' or 'L'."
 }

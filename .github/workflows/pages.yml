@@ -26,17 +26,16 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m playwright install --with-deps chromium
 
-      # Course accuracy. Reports only until Phase 2 is done; then remove continue-on-error so it blocks the deploy.
-      - name: Course audit
-        id: audit
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          python3 tools/audit.py | tee audit.txt
-      - name: Audit summary
+      # Course accuracy. The full report goes to the run summary. The gate stops the deploy on any fail that is not
+      # in course/audit_open.json (published figures waiting for the owner's decision, each with its evidence),
+      # or if one of those starts to pass. Once that list is empty this is the same as a full pass.
+      - name: Course audit report
         if: always()
         run: |
-          { echo '### Course audit'; echo '```'; tail -n 30 audit.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/audit.py -v --md docs/audit.md > audit.txt || true
+          { echo '### Course audit'; echo '```'; grep -E 'FAIL|checks pass' audit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Course audit gate
+        run: python3 tools/audit.py --gate
 
       # npm test builds dist/ (with this run's build number) and tests that build.
       - run: npm test
