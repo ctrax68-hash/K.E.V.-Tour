@@ -25,7 +25,7 @@ let world, scene, U, H, renderer, cam = new T.PerspectiveCamera(52, 1, .08, 5200
 const st = { mode: 'load', hole: 0, strokes: 0, scores: Array(18).fill(null), list: [...Array(18).keys()], b: [0, 0], aim: 0, club: 0, wind: [0, 0], grid: true, look: false };
 const cp = new T.Vector3(), ct = new T.Vector3(), wp = new T.Vector3(), wt = new T.Vector3(); let fov = 52, wf = 52, camK = 6, speed = 1;
 // The round is saved after every shot. Version 2 adds the exact lie; version 1 (hole only) still loads.
-const ROUND = 'kev.round', BEST = 'kev.best', SAVE_V = 2;
+const ROUND = 'kev.round', BEST = 'kev.best', GREENS = 'kev.greens', SAVE_V = 2;
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { return null; } };
 const copy = o => JSON.parse(JSON.stringify(o));
 function save(o = {}) {
@@ -178,6 +178,9 @@ function card(peek) {
 }
 
 // ---------- input
+// Greens as surveyed, or Softer greens (the steepest part of each green held to about 3.2%). Only offered on the start screen.
+function greensLabel() { const on = world.softGreens(); $('bgreen').innerHTML = `Greens: ${on ? 'softer' : 'as surveyed'}<small>${on ? 'Slopes eased to about 3% so putts stop sooner. Tap for the real contours.' : 'Real contours from the 2018-19 survey. Tap for softer greens.'}</small>`; }
+$('bgreen').onclick = () => { if (st.mode !== 'home') return; world.setGreens(!world.softGreens()); store(GREENS, world.softGreens() ? 'soft' : null); place(st.hole); greensLabel(); };
 $('bplay').onclick = () => start([...Array(18).keys()]); $('bamen').onclick = () => start([10, 11, 12]); $('bcont').onclick = () => { const s = loadSave(); if (s) start(s.list, s.hole, s.scores, s.shot && s.scores[s.hole] == null ? s.shot : null); }; $('bpick').onclick = () => { $('grid').hidden = !$('grid').hidden; $('home').scrollTo(0, 9999); };
 $('holeb').onclick = $('tot').onclick = () => { if (st.mode === 'aim') card(true); };
 $('cdn').onclick = () => { if (st.mode === 'aim') { setClub(Math.max(st.tee ? 0 : 1, st.club - 1)); } }; $('cup').onclick = () => { if (st.mode === 'aim') setClub(Math.min(PUT, st.club + 1)); };
@@ -203,13 +206,13 @@ $('c').addEventListener('webglcontextlost', () => { lostAt = performance.now(); 
 $('c').addEventListener('webglcontextrestored', () => { lostAt = 0; if (H) { world.grass(...st.b); place(st.hole); if (st.mode === 'aim') address(); } });
 // If the graphics never come back, reload and go straight back to the saved shot.
 function rebuild() { if (st.live) { try { sessionStorage.setItem('kev.resume', '1'); } catch (e) { } } location.reload(); }
-window.__g = { get renderer() { return renderer; }, get H() { return H; }, get U() { return U; }, st, hit, start, startHole, address, cam, get world() { return world; }, CLUBS, finish, clear, card, setClub, showAim, cp, ct, wp, wt, frame, toPin, pin, loadSave, home };
+window.__g = { hAt, grad, sd, get renderer() { return renderer; }, get H() { return H; }, get U() { return U; }, st, hit, start, startHole, address, cam, get world() { return world; }, CLUBS, finish, clear, card, setClub, showAim, cp, ct, wp, wt, frame, toPin, pin, loadSave, home };
 
 try {
   renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = T.LinearSRGBColorSpace;
-  world = await loadWorld(p => { $('load').querySelector('i').style.width = p * 100 + '%'; }); ({ scene, U } = world); H = world.course.holes; build(); size(); addEventListener('resize', size);
-  initShell(renderer); home(); $('load').remove(); loop();
+  world = await loadWorld(p => { $('load').querySelector('i').style.width = p * 100 + '%'; }, { softGreens: store(GREENS) === 'soft' }); ({ scene, U } = world); H = world.course.holes; build(); size(); addEventListener('resize', size);
+  initShell(renderer); home(); greensLabel(); $('load').remove(); loop();
   let back = false; try { back = sessionStorage.getItem('kev.resume') === '1'; sessionStorage.removeItem('kev.resume'); } catch (e) { } const s = back && loadSave(); if (s) $('bcont').click();
 } catch (e) { console.error(e); $('lmsg').textContent = 'This phone or browser could not start the 3D view. Try opening the page in Safari. (' + e.message + ')'; }
 

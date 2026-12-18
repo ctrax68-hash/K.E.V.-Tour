@@ -30,12 +30,13 @@ Built by `pipeline/v2` (fetch, osm, lidar, bake). The frame is NAD83 / UTM 17N, 
 | Water: ponds on 11, 15, 16, Rae's Creek, 12 creek, 13 tributary | OSM polygons and stream lines (lines buffered to 3.2 m wide) | OSM as of 2026 | A | The 13th tributary runs unbroken in front of and left of the green to Rae's Creek |
 | Water levels | Lowest terrain on the shore, levelled flat | 2018-19 | B | |
 | Ground away from greens | USGS 1 m DEM, resampled to 0.5 m | 2018-19 | B | Lidar ground points minus DEM: median -0.01 m, 90% within 0.10 m |
-| Green contours | USGS 1 m DEM, smoothed, slope limited to about 3.2% | 2018-19 | C | The 1st, 8th, 15th and 16th greens were rebuilt before the 2025 Masters, after the survey. The lidar surface fit (2.3) is still to do. |
+| Green contours | Lidar ground points (about 1 per m²), local plane fit at 0.5 m with a 1.5 m Gaussian weight, then drawn on the game's 1.375 m grid. No slope limit. | 2018-19 | B where unchanged, C on 1, 8, 15, 16 | The game surface is within 4.4 to 7.3 cm RMS of the lidar points on each green, about the survey's own noise. Per-green numbers are in `pipeline/cache/bake_report.json` under `greens`. The 1st, 8th, 15th and 16th greens were rebuilt before the 2025 Masters, after the survey, so those four are estimates. |
+| Softer greens (optional) | The same surface with each green's height scaled about its mean until its steepest 15% is at 3.2%, fading out over 8 m | n/a | C | The game setting, not the course. Off by default. |
 | Tees changed since the survey | Not raised by hand yet | n/a | C | 2 (2024), 11 (2022), 13 (2023), 15 (2022), 17 (2026). 5 (2019) is probably in the survey. |
 | Trees (4,702) | Lidar treetops above 6 m, kept only where the 2025 photo shows live vegetation (NDVI ≥ 0.15 within 6 m) | 2018-19, checked against Sept 2025 | B/C | Positions and heights are measured. Pine or hardwood is guessed from crown shape (to refine in 2.6). Trees lost after September 2025 are not known. |
 | Woods and pine straw | OSM wood plus lidar canopy over 4 m that is still green in 2025 | 2018-19 and 2025 | B | |
 | Azalea beds | Rough zones | n/a | C | |
-| Pins | One per green, on the flattest spot near the middle | n/a | C | Four real pin spots per green in 2.7 |
+| Pins | One per green: the flattest spot near the middle, or the nearest spot under 3% on steep greens | n/a | C | Four real pin spots per green in 2.7 |
 | Bridges (Hogan, Nelson, Sarazen and others) | OSM bridge ways | OSM as of 2026 | A | |
 | Clubhouse | OSM building outline, position and rotation | OSM as of 2026 | B | Stand-in shape, not a model of the building |
 

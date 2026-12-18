@@ -19,7 +19,7 @@ K.E.V. Tour is a personal iPhone golf game: 18 real holes, three.js, no backend.
 - `src/shell.js`: build stamp, update prompt, install tip, screen wake lock, `?debug=1` overlay
 - `src/physics.js`: flight, bounce, roll, trees, cup, club table
 - `src/world.js`: loading, terrain, shaders, trees, water, bridges, clubhouse
-- `public/course/course.json`: holes (`p` is tee, corners, pin in metres), trees, azaleas
+- `public/course/course.json`: holes (`p` is tee, corners, pin in metres), `greens` (per hole: x, z, radius, mean height, Softer greens scale), trees, azaleas. Softer greens is applied in `world.js` `setGreens`, which rebuilds heights, slopes and the mesh together; the choice is stored in `kev.greens`.
 - `public/course/height.png`: 1024 x 1024 heights, 16-bit split across red (high) and green (low)
 - `public/course/surf.png`, `surf2.png`: signed distance to the edge of each surface, 8 m range, positive inside. `surf`: red fairway, green green, blue bunker. `surf2`: red water, green woods.
 - `course/facts.json`: published facts, sources and tolerances

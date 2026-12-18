@@ -50,6 +50,18 @@ with sync_playwright() as p:
     pg.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'))")
     pg.context.close()
 
+    # Softer greens: switched on the start screen, eases the slopes, keeps mesh and physics together, and is remembered
+    pg = page(b); GS = """(()=>{const g=__g.world.course.greens,o=[];for(let n=0;n<18;n++){const [x,z,r]=g[n],s=[];for(let a=0;a<r;a+=1.5)for(let t=0;t<6.28;t+=.4){const px=x+Math.cos(t)*a,pz=z+Math.sin(t)*a;if(__g.sd('green',px,pz)>1){const q=__g.grad(px,pz);s.push(Math.hypot(q[0],q[1]))}}s.sort((a,b)=>a-b);o.push(s[Math.floor(s.length*.85)])}return o})()"""
+    assert 'as surveyed' in pg.text_content('#bgreen'), pg.text_content('#bgreen')
+    real = pg.evaluate(GS); h0 = pg.evaluate('__g.hAt(...__g.world.course.greens[0].slice(0,2))')
+    pg.click('#bgreen'); assert 'softer' in pg.text_content('#bgreen'); soft = pg.evaluate(GS)
+    assert max(soft) < .037 and all(s <= r + 1e-6 for s, r in zip(soft, real)), (real, soft)
+    assert pg.evaluate("localStorage.getItem('kev.greens')") == 'soft'
+    pg = kill(pg); assert 'softer' in pg.text_content('#bgreen') and pg.evaluate(GS) == soft
+    tee(pg, 1); assert not pg.is_visible('#bgreen'); pg.evaluate("__g.home()"); pg.click('#bgreen'); assert 'as surveyed' in pg.text_content('#bgreen')
+    assert pg.evaluate(GS) == real and abs(pg.evaluate('__g.hAt(...__g.world.course.greens[0].slice(0,2))') - h0) < 1e-6
+    print('greens p85 slope, as surveyed:', ' '.join(f'{v*100:.1f}' for v in real)); print('greens p85 slope, softer:     ', ' '.join(f'{v*100:.1f}' for v in soft)); pg.context.close()
+
     # landscape panel only where landscape is short
     pg = page(b, 844, 390); assert pg.is_visible('#turn'); pg.context.close()
     pg = page(b, 390, 844); assert not pg.is_visible('#turn'); assert not pg.is_visible('#dbg'); pg.context.close()

@@ -148,22 +148,34 @@ function noiseTex() {
   const t = new T.DataTexture(d, n, n, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 
-export async function loadWorld(onProgress) {
+export async function loadWorld(onProgress, opts = {}) {
   const total = 4.0e6; let got = 0; const tick = b => { got += b; onProgress(Math.min(1, got / total)); };
   const [course, hi, a, b, s, tr, az] = await Promise.all([
     fetch('course/course.json').then(r => r.json()).then(j => (tick(2.2e5), j)), data('course/height.png', tick), data('course/surf.png', tick), data('course/surf2.png', tick), bitmap('course/shade.webp', tick), bitmap('course/trees.webp', tick), bitmap('course/azalea.webp', tick)]);
-  // heights
-  const N = W.N, p = hi.d, span = course.hi - course.lo; HT = new Float32Array(N * N);
-  for (let i = 0; i < N * N; i++) HT[i] = course.lo + (p[i * 4] * 256 + p[i * 4 + 1]) / 65535 * span;
-  GX = new Float32Array(N * N); GZ = new Float32Array(N * N); const nm = new Uint8Array(N * N * 4);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const k = j * N + i, l = j * N + Math.max(i - 1, 0), r = j * N + Math.min(i + 1, N - 1), u = Math.max(j - 1, 0) * N + i, d = Math.min(j + 1, N - 1) * N + i;
-    const gx = (HT[r] - HT[l]) / (2 * C), gz = (HT[d] - HT[u]) / (2 * C); GX[k] = gx; GZ[k] = gz; const m = 1 / Math.hypot(gx, 1, gz);
-    nm[k * 4] = (-gx * m * .5 + .5) * 255; nm[k * 4 + 1] = (m * .5 + .5) * 255; nm[k * 4 + 2] = (-gz * m * .5 + .5) * 255; nm[k * 4 + 3] = 255;
-  }
+  // surfaces, then heights. Softer greens scales each green's height about its mean (course.json greens: x, z, r, mean, k).
   const pa = a.d, pb = b.d, M = W.M; for (const n of ['fair', 'green', 'bunk', 'water', 'wood']) SF[n] = new Uint8Array(M * M);
   for (let i = 0, k = 0; i < M * M; i++, k += 4) { SF.fair[i] = pa[k]; SF.green[i] = pa[k + 1]; SF.bunk[i] = pa[k + 2]; SF.water[i] = pb[k]; SF.wood[i] = pb[k + 1]; }
-  const tN = new T.DataTexture(nm, N, N, T.RGBAFormat); tN.magFilter = T.LinearFilter; tN.minFilter = T.LinearMipmapLinearFilter; tN.generateMipmaps = true; tN.anisotropy = 4; tN.needsUpdate = true;
+  const N = W.N, p = hi.d, span = course.hi - course.lo, HR = new Float32Array(N * N); HT = new Float32Array(N * N);
+  for (let i = 0; i < N * N; i++) HR[i] = course.lo + (p[i * 4] * 256 + p[i * 4 + 1]) / 65535 * span;
+  GX = new Float32Array(N * N); GZ = new Float32Array(N * N); const nm = new Uint8Array(N * N * 4);
+  const tN = new T.DataTexture(nm, N, N, T.RGBAFormat); tN.magFilter = T.LinearFilter; tN.minFilter = T.LinearMipmapLinearFilter; tN.generateMipmaps = true; tN.anisotropy = 4;
+  function heights(soft) {
+    HT.set(HR);
+    if (soft) for (const [gx, gz, r, mean, k] of course.greens) {
+      const R2 = r + 8, i0 = Math.max(0, Math.floor((gx - R2 + W.half) / C)), i1 = Math.min(N - 1, Math.ceil((gx + R2 + W.half) / C)), j0 = Math.max(0, Math.floor((gz - R2 + W.half) / C)), j1 = Math.min(N - 1, Math.ceil((gz + R2 + W.half) / C));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = (i + .5) * C - W.half, z = (j + .5) * C - W.half; if ((x - gx) ** 2 + (z - gz) ** 2 > R2 * R2) continue;
+        let t = clamp((sd('green', x, z) + 8) / 8, 0, 1); t = t * t * (3 - 2 * t); const q = j * N + i; HT[q] = HR[q] + t * (k - 1) * (HR[q] - mean);
+      }
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = j * N + i, l = j * N + Math.max(i - 1, 0), r = j * N + Math.min(i + 1, N - 1), u = Math.max(j - 1, 0) * N + i, d = Math.min(j + 1, N - 1) * N + i;
+      const gx = (HT[r] - HT[l]) / (2 * C), gz = (HT[d] - HT[u]) / (2 * C); GX[k] = gx; GZ[k] = gz; const m = 1 / Math.hypot(gx, 1, gz);
+      nm[k * 4] = (-gx * m * .5 + .5) * 255; nm[k * 4 + 1] = (m * .5 + .5) * 255; nm[k * 4 + 2] = (-gz * m * .5 + .5) * 255; nm[k * 4 + 3] = 255;
+    }
+    tN.needsUpdate = true;
+  }
+  let soft = !!opts.softGreens; heights(soft);
   const sun = new T.Vector3(...course.sun).normalize();
   const black = new T.CubeTexture(Array(6).fill(0).map(() => { const c = document.createElement('canvas'); c.width = c.height = 1; return c; })); black.needsUpdate = true;
   const tR = noiseTex();
@@ -178,14 +190,20 @@ export async function loadWorld(onProgress) {
     edge(i => at(i, 0), 0, true); edge(i => at(i, K), 1, false); edge(i => at(0, i), 2, false); edge(i => at(K, i), 3, true); return new T.BufferAttribute(new Uint16Array(I), 1);
   });
   const chunks = [], terrain = new T.Group();
-  for (let cj = 0; cj < 16; cj++) for (let ci = 0; ci < 16; ci++) {
-    const P = new Float32Array((side * side + side * 4) * 3); let lo = 1e9, hi2 = -1e9;
+  function fill(c) {
+    const { P, ci, cj } = c; let lo = 1e9, hi2 = -1e9;
     const put = (k, i, j, dy) => { i = Math.min(ci * K + i, N - 1); j = Math.min(cj * K + j, N - 1); const y = HT[j * N + i]; P[k * 3] = (i + .5) * C - W.half; P[k * 3 + 1] = y - dy; P[k * 3 + 2] = (j + .5) * C - W.half; lo = Math.min(lo, y); hi2 = Math.max(hi2, y); };
     for (let j = 0; j <= K; j++) for (let i = 0; i <= K; i++) put(j * side + i, i, j, 0);
     for (let i = 0; i <= K; i++) { const o = side * side; put(o + i, i, 0, 2.5); put(o + side + i, i, K, 2.5); put(o + side * 2 + i, 0, i, 2.5); put(o + side * 3 + i, K, i, 2.5); }
-    const at = new T.BufferAttribute(P, 3), gs = idx.map(ix => { const g = new T.BufferGeometry(); g.setAttribute('position', at); g.setIndex(ix); const cx = (ci + .5) * K * C - W.half, cz = (cj + .5) * K * C - W.half; g.boundingSphere = new T.Sphere(new T.Vector3(cx, (lo + hi2) / 2, cz), K * C * .72 + (hi2 - lo)); return g; });
-    const m = new T.Mesh(gs[0], ground); m.matrixAutoUpdate = false; terrain.add(m); chunks.push({ m, gs, c: gs[0].boundingSphere.center });
+    const cx = (ci + .5) * K * C - W.half, cz = (cj + .5) * K * C - W.half; c.c.set(cx, (lo + hi2) / 2, cz); for (const g of c.gs) g.boundingSphere.set(c.c, K * C * .72 + (hi2 - lo)); c.at.needsUpdate = true;
   }
+  for (let cj = 0; cj < 16; cj++) for (let ci = 0; ci < 16; ci++) {
+    const P = new Float32Array((side * side + side * 4) * 3), at = new T.BufferAttribute(P, 3);
+    const gs = idx.map(ix => { const g = new T.BufferGeometry(); g.setAttribute('position', at); g.setIndex(ix); g.boundingSphere = new T.Sphere(); return g; });
+    const m = new T.Mesh(gs[0], ground); m.matrixAutoUpdate = false; terrain.add(m); const c = { m, gs, at, P, ci, cj, c: new T.Vector3() }; fill(c); chunks.push(c);
+  }
+  // switch Softer greens in place: heights, slopes, shading and the mesh change together, so the physics still matches what is drawn
+  function setGreens(on) { on = !!on; if (on === soft) return; soft = on; heights(soft); for (const c of chunks) fill(c); }
   scene.add(terrain);
   const apron = new T.Mesh(new T.RingGeometry(700, 2600, 64).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x5f7a52 })); apron.position.y = 52; scene.add(apron);
 
@@ -237,5 +255,5 @@ export async function loadWorld(onProgress) {
   // one reflection capture per hole, taken just above the water
   const crt = new T.WebGLCubeRenderTarget(256, { generateMipmaps: false }), cc = new T.CubeCamera(.5, 2500, crt);
   function reflect(renderer, x, z) { U.uCube.value = 0; U.tC.value = black; const g = bm.visible; bm.visible = false; cc.position.set(x, hAt(x, z) + .6, z); lod(cc.position); cc.update(renderer, scene); bm.visible = g; U.tC.value = crt.texture; U.uCube.value = 1; }
-  return { scene, U, course, sun, sortTrees, nearTrees, grass, lod, reflect, noReflect: () => { U.uCube.value = 0; U.tC.value = black; }, shadeAt };
+  return { scene, U, course, sun, setGreens, softGreens: () => soft, sortTrees, nearTrees, grass, lod, reflect, noReflect: () => { U.uCube.value = 0; U.tC.value = black; }, shadeAt };
 }

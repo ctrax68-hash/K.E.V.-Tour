@@ -55,7 +55,7 @@
 | 10 | fairway bunkers | 1 | 1 | ok |
 | 10 | greenside bunkers | 1 | 1 | ok |
 | 10 | bends | L | L | ok |
-| 10 | tee to lowest fairway, ft | -116 | -113 | ok |
+| 10 | tee to lowest fairway, ft | -116 | -114 | ok |
 | 11 | name, par, card | White Dogwood, 4, 520 | White Dogwood, 4, 520 | ok |
 | 11 | length to middle of green, yd | 520 | 520 | ok |
 | 11 | fairway bunkers | 0 | 0 | ok |
@@ -105,4 +105,4 @@
 | All | stray sand not on a hole | 0 | 0 | ok |
 | All | average green, sq ft | 6486 | 6759 | FAIL |
 | All | fairway, acres | 79 | 63 | FAIL |
-| All | 1st green to Rae's Creek, ft | 175 | 170 | ok |
+| All | 1st green to Rae's Creek, ft | 175 | 172 | ok |

@@ -11,10 +11,14 @@ Inputs
 Frame: metres on the ground, x east, z south, true north, origin 33.4996, -82.0224. That is UTM 17N turned by the
 grid convergence at the origin and divided by the UTM scale factor there. v1 used the same frame to within about 2 m.
 
-Estimated, not measured (PLAN.md section 2, part C): tree positions away from OpenStreetMap's mapped trees, tree heights
-and kinds, azalea beds, bunker depth, the slope limit on greens, and tees built since the 2018-19 survey."""
+Greens and their surrounds come from the lidar ground points themselves: a local plane fitted at every 0.5 m with a
+Gaussian weight of 1.5 m, so slopes are as surveyed, not limited. course.json `greens` gives the game what it needs to
+apply the "Softer greens" switch (today's limit: the steepest 15% of each green at 3.2%) at load time.
+
+Estimated, not measured (PLAN.md section 2, part C): green contours where the greens were rebuilt after the survey
+(1, 8, 15 and 16 before 2025), tree kinds, azalea beds, bunker depth, and tees built since the 2018-19 survey."""
 import json, math, pathlib, sys
-import cv2, numpy as np, rasterio
+import cv2, numpy as np, rasterio, shapely
 from scipy import ndimage as nd
 from scipy.ndimage import map_coordinates
 from pyproj import Proj
@@ -53,6 +57,26 @@ def ground():
     if nod is not None: a[a == nod] = np.nan
     assert not np.isnan(a).any(), 'holes in the DEM window'
     return map_coordinates(a, [row - .5, col - .5], order=1, mode='nearest')
+
+
+# ---------- greens from the lidar ground points (2.3)
+GSIG = 1.5   # metres: Gaussian weight of the local plane fit
+def green_fit(near):
+    """Local weighted plane fit of the lidar ground points at every grid cell where near is set. Returns heights (nan elsewhere)."""
+    P = np.load(cache / 'ground_pts.npz'); gx, gz = to_game(P['x'], P['y']); z = P['z']
+    ci, cj = np.floor((gx + H0) / R).astype(int), np.floor((gz + H0) / R).astype(int)
+    ok = (ci >= 0) & (ci < N) & (cj >= 0) & (cj < N); ok[ok] = near[cj[ok], ci[ok]]
+    k = cj[ok] * N + ci[ok]; z0 = float(np.median(z[ok]))
+    n = np.bincount(k, minlength=N * N).reshape(N, N).astype(np.float32)
+    sz = np.bincount(k, z[ok] - z0, minlength=N * N).reshape(N, N).astype(np.float32)
+    r = int(3 * GSIG / R); u = np.arange(-r, r + 1) * R; g0 = np.exp(-u ** 2 / (2 * GSIG ** 2)).astype(np.float32); g1 = (u * g0).astype(np.float32); g2 = (u * u * g0).astype(np.float32)
+    C = lambda a, kx, kz: cv2.sepFilter2D(a, -1, kx[::-1].copy(), kz[::-1].copy(), borderType=cv2.BORDER_CONSTANT)
+    s0, sx, sy, sxx, syy, sxy = C(n, g0, g0), C(n, g1, g0), C(n, g0, g1), C(n, g2, g0), C(n, g0, g2), C(n, g1, g1)
+    t0, tx, ty = C(sz, g0, g0), C(sz, g1, g0), C(sz, g0, g1)
+    A = np.stack([np.stack([s0, sx, sy], -1), np.stack([sx, sxx, sxy], -1), np.stack([sy, sxy, syy], -1)], -2)[near] + np.eye(3, dtype=np.float32) * 1e-3
+    out = np.full((N, N), np.nan); out[near] = np.linalg.solve(A, np.stack([t0, tx, ty], -1)[near][..., None])[:, 0, 0] + z0
+    out[near & (s0 < 2)] = np.nan            # under about 2 weighted points: leave the 1 m DEM there
+    return out, (gx[ok], gz[ok], z[ok])
 
 # ---------- shapes
 def features():
@@ -100,6 +124,26 @@ def seg_dist(P, A):
         ab = b - a; t = np.clip(((P - a) @ ab) / max(ab @ ab, 1e-9), 0, 1); d = np.minimum(d, np.hypot(*(P - (a + t[:, None] * ab)).T))
     return d
 
+# ---------- what the game sees on each green, and the Softer greens numbers
+GN, GC = 1024, 2 * H0 / 1024
+def h_at(A, x, z):
+    """world.js hAt: the triangle split of the 1024 grid."""
+    u = np.clip((x + H0) / GC - .5, 0, GN - 1.001); w = np.clip((z + H0) / GC - .5, 0, GN - 1.001); i, j = u.astype(int), w.astype(int); f, g = u - i, w - j
+    a, b, c, d = A[j, i], A[j, i + 1], A[j + 1, i], A[j + 1, i + 1]
+    return np.where(f + g < 1, a + (b - a) * f + (c - a) * g, d + (c - d) * (1 - f) + (b - d) * (1 - g))
+def greens_for_game(A, gp, GP, Hf, rep):
+    """Per hole: [x, z, r, mean, k]. The game scales each green's height about mean by k (at most 1) when Softer greens is on."""
+    px, pz, pzv = GP; gy, gx = np.gradient(A, GC); sl = np.hypot(gx, gy); out = []; g = (np.arange(GN) + .5) * GC - H0; GX_, GZ_ = np.meshgrid(g, g)
+    for n, poly in enumerate(gp, 1):
+        inside = shapely.contains_xy(poly, GX_, GZ_); on = shapely.contains_xy(poly, px, pz)
+        s = sl[inside]; mean = float(A[inside].mean()); k = min(1., .032 / float(np.percentile(s, 85)))
+        c = poly.centroid; r = max(math.dist((c.x, c.y), q) for q in poly.exterior.coords); e = pzv[on] - h_at(A, px[on], pz[on]); a = poly.area
+        rep.setdefault('greens', []).append(dict(n=n, area_m2=round(a), lidar_pts_per_m2=round(on.sum() / a, 1), game_vs_lidar_rms_cm=round(float(np.sqrt((e ** 2).mean())) * 100, 1),
+            game_vs_lidar_p95_cm=round(float(np.percentile(np.abs(e), 95)) * 100, 1), slope_median_pct=round(float(np.median(s)) * 100, 1), slope_p85_pct=round(float(np.percentile(s, 85)) * 100, 1),
+            over_7pct_share=round(float((s > .071).mean()), 2), softer_k=round(k, 2)))
+        out.append([round(c.x, 1), round(c.y, 1), round(r, 1), round(mean, 3), round(k, 3)])
+    return out
+
 def main():
     facts = json.load(open(root / 'course/facts.json')); F, O = features(); rep = {'holes': [], 'notes': []}
     # holes: OpenStreetMap hole lines, tee first, pin last. Main course holes have names; the par 3 course's do not.
@@ -146,6 +190,11 @@ def main():
     far = dc > 115
     for k in ('fair', 'green', 'bunk'): S[k] = np.where(far, np.minimum(S[k], -8), S[k])
 
+    # greens and surrounds: the lidar fit, full strength to 4 m outside the edge, fading into the 1 m DEM by 8 m
+    near = cv2.dilate((S['green'] > -8).astype(np.uint8), np.ones((9, 9))) > 0
+    Hf, GP = green_fit(near); Hf[np.abs(Hf - H) > 1.5] = np.nan   # points on a bridge or over water, not ground
+    t = np.clip((S['green'] + 8) / 4, 0, 1); t = np.where(np.isnan(Hf), 0, t * t * (3 - 2 * t))
+    H = np.where(t > 0, H * (1 - t) + np.nan_to_num(Hf) * t, H)
     # water: ponds level, creeks follow their bed (as v1)
     wm = S['water'] > 0; lab, n = nd.label(wm)
     for i in range(1, n + 1):
@@ -160,36 +209,29 @@ def main():
         sd = S['water'][y0:y1, x0:x1]; t = np.clip((sd + 2.2) / 2.2, 0, 1); t = t * t * (3 - 2 * t)
         near = cv2.dilate(mm.astype(np.uint8), np.ones((13, 13))) > 0
         H[y0:y1, x0:x1] = np.where(near, hh * (1 - t) + L * t, hh)
-    # greens: smooth; the 3.2% limit stays until the lidar fit and the Softer greens switch (Phase 2.3) land
-    gl, gn = nd.label(S['green'] > 0); Hs = cv2.GaussianBlur(H.astype(np.float32), (0, 0), 3.0).astype(np.float64)
-    for i in range(1, gn + 1):
-        m = gl == i
-        if m.sum() * R * R < 150: continue
-        ys, xs = np.where(m); y0, y1, x0, x1 = max(ys.min() - 50, 0), ys.max() + 50, max(xs.min() - 50, 0), xs.max() + 50
-        sl = slice(y0, y1), slice(x0, x1); mm = m[sl]; gy, gx = np.gradient(Hs[sl], R); s = np.hypot(gx, gy)[mm]; s85 = np.percentile(s, 85)
-        k = min(1, .032 / s85); mean = Hs[sl][mm].mean(); tgt = mean + (Hs[sl] - mean) * k
-        sd = S['green'][sl]; own = cv2.dilate(mm.astype(np.uint8), np.ones((41, 41))) > 0
-        t = np.where(own, np.clip((sd + 9) / 9, 0, 1), 0); t = t * t * (3 - 2 * t); H[sl] = H[sl] * (1 - t) + tgt * t
     # bunkers: one standard shape (estimated)
     sb = S['bunk']; t = np.clip(sb / 2.6, 0, 1); H -= .75 * t * t * (3 - 2 * t); H += .22 * np.exp(-((sb + .9) / .8) ** 2)
     H = cv2.GaussianBlur(H.astype(np.float32), (0, 0), 1.0).astype(np.float64)
-    gy, gx = np.gradient(cv2.GaussianBlur(H.astype(np.float32), (0, 0), 2), R); slope = np.hypot(gx, gy)
+    # slope as the game sees it (the 1024 grid), for choosing pins
+    A1 = cv2.resize(H.astype(np.float32), (1024, 1024), interpolation=cv2.INTER_AREA); gy, gx = np.gradient(A1, 2 * H0 / 1024)
+    slope = cv2.resize(np.hypot(gx, gy), (N, N), interpolation=cv2.INTER_LINEAR)
     hat = lambda x, z: H[min(N - 1, max(0, int((z + H0) / R))), min(N - 1, max(0, int((x + H0) / R)))]
 
     # holes: card length from the tee marker to the middle of the green, along the corners
     greens = [f['g'] for f in F if kind(f['properties']) == 'green']
     tees = [f['g'] for f in F if kind(f['properties']) == 'tee']
-    holes = []
+    holes, gp = [], []
     for n in range(1, 19):
         f = facts['holes'][n - 1]; L = lines[n].copy(); pin = L[-1]
-        gpoly = min(greens, key=lambda q: q.distance(Point(*pin))); mid = np.array(gpoly.centroid.coords[0])
+        gpoly = min(greens, key=lambda q: q.distance(Point(*pin))); gp.append(gpoly); mid = np.array(gpoly.centroid.coords[0])
         corners = L[1:-1]; run = sum(math.dist(a, b) for a, b in zip(corners[:-1], corners[1:])) + math.dist(corners[-1], mid) if len(corners) else 0.
         first = corners[0] if len(corners) else mid; u = (L[0] - first) / np.linalg.norm(L[0] - first)
         want = f['yards'] * YD - run; tee = first + u * want      # slide the tee marker along the opening line to the card length
         moved = math.dist(tee, L[0]); pad = min(tees, key=lambda q: q.distance(Point(*tee))); off = pad.distance(Point(*tee))
         # pin: a flat spot near the middle of the green (one per green until 2.7 adds four)
         r = np.hypot(X - pin[0], Z - pin[1]); ok = (r < 14) & (S['green'] > 3.6) & (slope < .024)
-        if not ok.any(): ok = (r < 16) & (S['green'] > 3)
+        if not ok.any(): ok = (r < 30) & (S['green'] > 3) & (slope < .03)    # steep greens: anywhere on the green under 3%
+        if not ok.any(): ok = (r < 30) & (S['green'] > 2.5)
         c = np.where(ok, r + slope * 120, 1e9); j = np.unravel_index(c.argmin(), c.shape); pn = (float(X[j]), float(Z[j]))
         P = [[round(float(tee[0]), 2), round(float(tee[1]), 2)]] + [[round(float(x), 2), round(float(z), 2)] for x, z in corners] + [[round(pn[0], 2), round(pn[1], 2)]]
         holes.append(dict(n=n, par=f['par'], yd=f['yards'], name=f['name'], p=P))
@@ -288,8 +330,9 @@ def main():
     cv2.imwrite(str(out / 'shade.webp'), (shade * 255).round().astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 72])
     HN = 1024; h1 = rs2(H, HN); lo, hi = math.floor(float(h1.min())) - 1., math.ceil(float(h1.max())) + 1.
     v = np.clip((h1 - lo) / (hi - lo) * 65535, 0, 65535).round().astype(np.uint32)
+    gr = greens_for_game(v.astype(np.float64) / 65535 * (hi - lo) + lo, gp, GP, Hf, rep)
     cv2.imwrite(str(out / 'height.png'), np.dstack([np.zeros_like(v), v & 255, v >> 8]).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 9])
-    json.dump(dict(half=H0, lo=lo, hi=hi, sun=[-math.cos(ang) * math.cos(el), math.sin(el), -math.sin(ang) * math.cos(el)], holes=holes, bridges=bridges, house=house, reflect=reflect,
+    json.dump(dict(half=H0, lo=lo, hi=hi, sun=[-math.cos(ang) * math.cos(el), math.sin(el), -math.sin(ang) * math.cos(el)], holes=holes, greens=gr, bridges=bridges, house=house, reflect=reflect,
                    trees=[v for t in trees for v in t], az=[v for t in az for v in t], src='pipeline/v2'), open(out / 'course.json', 'w'), separators=(',', ':'))
     json.dump(rep, open(cache / 'bake_report.json', 'w'), indent=1)
     for h in rep['holes']: print(h)
