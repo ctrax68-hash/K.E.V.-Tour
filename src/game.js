@@ -41,7 +41,7 @@ function build() {
   H.forEach((h, i) => { const b = document.createElement('button'), n = document.createElement('b'); n.textContent = h.n; b.append(n, h.name); b.onclick = () => start([i]); $('grid').append(b); });
   ball = new T.Mesh(new T.SphereGeometry(.02134, 20, 14), new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x555555 })); scene.add(ball);
   pole = new T.Mesh(new T.CylinderGeometry(.011, .011, 2.15, 8).translate(0, 1.075, 0), new T.MeshLambertMaterial({ color: 0xfff6c8, emissive: 0x554f30 })); scene.add(pole);
-  const fg = new T.PlaneGeometry(.52, .36, 10, 4).translate(.27, 0, 0); flag = new T.Mesh(fg, new T.MeshLambertMaterial({ color: 0xffd800, emissive: 0xa88c00, side: T.DoubleSide })); flag.userData.o = fg.attributes.position.array.slice(); flag.position.y = 1.95; pole.add(flag);
+  const fg = new T.PlaneGeometry(.52, .36, 10, 4).translate(.27, 0, 0); flag = new T.Mesh(fg, new T.MeshLambertMaterial({ color: 0xffd800, emissive: 0xa88c00, side: T.DoubleSide })); flag.userData.o = fg.attributes.position.array.slice(); flag.position.y = 1.95; pole.add(flag); pole.layers.enable(2); flag.layers.enable(2);
   tees = [0, 1].map(() => { const m = new T.Mesh(new T.SphereGeometry(.075, 14, 10), new T.MeshLambertMaterial({ color: 0xf4f4ee, emissive: 0x5a5a56 })); scene.add(m); return m; });
   const n = 420, g = new T.BufferGeometry(), I = []; for (const [k, s] of [['position', 3], ['nx', 3], ['sd', 2]]) g.setAttribute(k, new T.BufferAttribute(new Float32Array(n * 2 * s), s)); for (let i = 0; i < n - 1; i++) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(I);
   tracer = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uA: { value: 0 }, uR: { value: new T.Vector2(1, 1) } }, vertexShader: `attribute vec3 nx; attribute vec2 sd; uniform vec2 uR; varying float vF; void main(){ vec4 a=projectionMatrix*viewMatrix*vec4(position,1.),b=projectionMatrix*viewMatrix*vec4(nx,1.); vec2 d=(b.xy/max(b.w,.01)-a.xy/max(a.w,.01))*uR; float l=length(d); d=l>1e-5?d/l:vec2(1.,0.); a.xy+=vec2(-d.y,d.x)*sd.x*(a.w>.3?3.2:0.)/uR*a.w; vF=sd.y; gl_Position=a; }`, fragmentShader: `precision mediump float; varying float vF; uniform float uA; void main(){ gl_FragColor=vec4(1.,.97,.80,uA*(.12+.75*vF*vF)); }` })); tracer.frustumCulled = false; tracer.n = n; tracer.pts = []; scene.add(tracer);
@@ -119,7 +119,7 @@ function frame(dt) {
   else if (m === 'fly') { st.ft += dt / st.fd; if (st.ft >= 1) address(); else { const e = st.ft * st.ft * (3 - 2 * st.ft), p = st.curve.getPointAt(e); cp.copy(p); cp.y = Math.max(cp.y, hAt(cp.x, cp.z) + 1.9); const a = H[st.hole].p, k = clamp(e * 1.25 - .1, 0, 1); ct.copy(st.g3); if (a.length > 2) { const q = a[a.length - 2]; ct.lerp(new T.Vector3(q[0], hAt(...q) + 4, q[1]), Math.sin(k * Math.PI * .5) * (e > .35 ? clamp((e - .35) * 2.4, 0, 1) : 0)); } fov = 54; } }
   else if (m === 'aim') { pose(); ease(dt); const g = st.grid && !$('gridb').hidden ? 1 : 0; U.uGrid.value += (g - U.uGrid.value) * Math.min(1, dt * 5); }
   else if (m === 'shot') shotFrame(dt); else if (m === 'done') ease(dt);
-  cam.position.copy(cp); cam.up.set(0, 1, 0); cam.lookAt(ct); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); world.lod(cp); if (st.wind) U.uWind.value.set(st.wind[0], st.wind[1]); world.treesView(cam); props(); if (m === 'aim') marker(); renderer.render(scene, cam); perf(dt);
+  cam.position.copy(cp); cam.up.set(0, 1, 0); cam.lookAt(ct); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); world.lod(cp); if (st.wind) U.uWind.value.set(st.wind[0], st.wind[1]); renderer.info.reset(); world.shadows(renderer, cam); world.treesView(cam); props(); if (m === 'aim') marker(); renderer.render(scene, cam); perf(dt);
   debugFrame(rawMs, renderer, { pr, where: st.mode === 'home' ? 'start screen' : `hole ${st.hole + 1} ${st.mode} shot ${st.strokes + (st.mode === 'aim' ? 1 : 0)}${st.lie ? ' ' + st.lie : ''}` });
 }
 function ease(dt) { const k = 1 - Math.exp(-dt * camK); cp.lerp(wp, k); ct.lerp(wt, k); fov += (wf - fov) * k; const g = hAt(cp.x, cp.z) + .5; if (cp.y < g) cp.y = g; }
@@ -217,7 +217,7 @@ window.__g = { trialPutt, setDay, hAt, grad, sd, get renderer() { return rendere
 
 try {
   renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
-  renderer.outputColorSpace = T.LinearSRGBColorSpace;
+  renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = .72; renderer.info.autoReset = false;   // the debug counts cover the whole frame, shadow pass included   // linear light, film-style curve (Phase 3 item 2)
   world = await loadWorld(p => { $('load').querySelector('i').style.width = p * 100 + '%'; }, { softGreens: store(GREENS) === 'soft' }); ({ scene, U } = world); H = world.course.holes; build(); world.bakeTrees(renderer); size(); addEventListener('resize', size);
   setDay(+(store(DAY) ?? 3)); initShell(renderer); home(); greensLabel(); pinsLabel(); $('load').remove(); loop();
   let back = false; try { back = sessionStorage.getItem('kev.resume') === '1'; sessionStorage.removeItem('kev.resume'); } catch (e) { } const s = back && loadSave(); if (s) $('bcont').click();

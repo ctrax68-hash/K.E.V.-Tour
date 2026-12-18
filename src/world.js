@@ -1,8 +1,8 @@
-// World: terrain, surfaces, trees, water, sky, props. Gamma-space art direction (no colour management).
+// World: terrain, surfaces, trees, water, sky, props. Light is worked out on linear values, then film-style tone mapped
+// to the screen (PLAN.md Phase 3 item 2). Surface colours are still chosen in sRGB, as a painter would, and decoded first.
 import * as T from 'three';
 import { makeTrees } from './trees.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-T.ColorManagement.enabled = false;
 
 export const W = { half: 704, N: 1024, M: 2048 };
 const C = (W.half * 2) / W.N, Q = (W.half * 2) / W.M;
@@ -61,8 +61,18 @@ export function lie(x, z) {
 }
 
 // ---------- shaders
-const FOG = `uniform vec3 uFog,uSun; uniform float uTime;
-vec3 fogged(vec3 c,float d,vec3 v){float f=1.-exp(-pow(d*.00115,1.35)); float s=pow(max(dot(v,uSun),0.),6.); return mix(c,uFog+vec3(.10,.06,.0)*s,f*.9);}`;
+// Shared by every lit shader: sky light AMB and sun light SUNL (linear), PRE for things that are not lit (sky, water,
+// markings), the fog, and the live shadow map (tSh, drawn each frame round the player; uShP: on, texel, 1/depth range).
+export const FOG = `uniform vec3 uFog,uSun; uniform float uTime; uniform highp sampler2D tSh; uniform mat4 uShM; uniform vec4 uShP;
+const vec3 AMB=vec3(.21,.26,.36), SUNL=vec3(1.46,1.42,1.26); const float PRE=1.75;
+vec3 lin(vec3 c){return pow(c,vec3(2.2));}
+vec3 fogged(vec3 c,float d,vec3 v){float f=1.-exp(-pow(d*.00115,1.35)); float s=pow(max(dot(v,uSun),0.),6.); return mix(c,uFog+vec3(.10,.05,.0)*s,f*.78);}
+float liveSh(vec3 p,float b,out float w){ w=0.; if(uShP.x<.5) return 0.; vec3 s=(uShM*vec4(p,1.)).xyz*.5+.5; vec2 e=min(s.xy,1.-s.xy); w=smoothstep(0.,.1,min(e.x,e.y))*step(s.z,1.); if(w<=0.) return 0.;
+ float z=s.z-b,o=0.; for(int i=-1;i<2;i++) for(int j=-1;j<2;j++) o+=step(texture2D(tSh,s.xy+vec2(i,j)*uShP.y).r,z); return o/9.; }`;
+export const OUT = `
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+`;
 
 const groundVS = `varying vec3 vP; void main(){vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
 const groundFS = `precision highp float; varying vec3 vP; ${FOG}
@@ -71,7 +81,7 @@ const float H=704.;
 float dec(float v){return (v*255.-127.5)/127.5*8.;}
 void main(){
  vec2 uv=(vP.xz+H)/(2.*H); float dist=length(cameraPosition-vP); vec3 V=(vP-cameraPosition)/dist;
- vec4 A=texture2D(tA,uv),B=texture2D(tB,uv); float shade=texture2D(tS,uv).r;
+ vec4 A=texture2D(tA,uv),B=texture2D(tB,uv);
  vec3 N=normalize(texture2D(tN,uv).xyz*2.-1.);
  vec4 n0=texture2D(tR,vP.xz*.9),n1=texture2D(tR,vP.xz*.11),n2=texture2D(tR,vP.xz*.013+.3),n3=texture2D(tR,vP.xz*.031+.7);
  float near=exp(-dist*.05), mid=exp(-dist*.012);
@@ -89,22 +99,22 @@ void main(){
  // bunker: lip then sand
  float lip=smoothstep(-.85,-.1,bun)*(1.-kB); c=mix(c,c*.62+vec3(.02,.03,0.),lip*.75);
  vec3 sand=vec3(.80,.785,.74)*(1.+(n0.r-.5)*.09*near+(n1.g-.5)*.05); sand*=1.+.035*sin((vP.x*.8+vP.z*.6)*18.+n1.r*6.)*near;
- c=mix(c,sand,kB); sand=c;
- float dif=max(dot(N,uSun),0.), flat_=uSun.y;
- float rel=mix(1.,dif/flat_,.95);
- vec3 sunC=vec3(1.10,1.04,.90),amb=vec3(.44,.50,.60);
- vec3 L=amb*(.72+.28*N.y)+sunC*.66*rel*(1.-shade*.84);
- c*=L;
+ c=mix(c,sand,kB); c=lin(c);
+ float dif=max(dot(N,uSun),0.), rel=mix(1.,dif/uSun.y,.95);
+ // tree shadow: live near the player, baked further out; woods darken from their distance inside the tree line
+ float lw,ls=liveSh(vP,.10*uShP.z,lw); float tsh=mix(texture2D(tS,uv).r,ls,lw), ao=clamp((dec(B.g)+2.)/10.,0.,1.)*.35;
+ float sv=(1.-tsh*.92)*(1.-ao*.8), shade=1.-sv;
+ c*=AMB*(.72+.28*N.y)*(1.-ao*.5)+SUNL*rel*sv;
  // sheen when looking toward the light
- float bl=pow(max(dot(V,uSun*vec3(1,0,1)),0.),2.); c+=vec3(.05,.06,.01)*bl*(1.-shade)*(1.-kB)*(1.-kW)*(kF*.6+kG);
+ float bl=pow(max(dot(V,uSun*vec3(1,0,1)),0.),2.); c+=vec3(.012,.018,.002)*bl*sv*(1.-kB)*(1.-kW)*(kF*.6+kG);
  if(kW>.001){
   vec2 q=vP.xz; float t=uTime; vec2 r=(texture2D(tR,q*.07+vec2(t*.010,t*.006)).rg+texture2D(tR,q*.19-vec2(t*.014,t*.009)).rg-1.)*.11*smoothstep(0.,1.5,wat);
   r*=mix(.8,.12,smoothstep(15.,170.,dist)); vec3 wn=normalize(vec3(r.x,1.,r.y)); float nv=max(dot(-V,wn),0.02); vec3 R=reflect(V,wn); R.y=abs(R.y);
-  vec3 sky=mix(vec3(.80,.88,.95),vec3(.36,.58,.85),smoothstep(0.,.7,R.y)); float tr=smoothstep(.20,.46,R.y+(n2.r-.5)*.16);
-  vec3 re=mix(vec3(.10,.16,.07),sky,tr); if(uCube>.5) re=textureCube(tC,vec3(R.x,R.y+.015,R.z)).rgb;
-  float F=.06+.94*pow(1.-nv,4.); vec3 deep=mix(vec3(.16,.20,.12),vec3(.055,.105,.10),smoothstep(0.,2.5,wat));
-  vec3 w=mix(deep,re,clamp(F+.12,0.,1.)); w+=vec3(1.,.93,.75)*pow(max(dot(R,uSun),0.),260.)*1.2*(1.-shade*.6); w*=1.-.18*shade;
-  w=mix(vec3(.20,.17,.11),w,smoothstep(0.,.45,wat)); c=mix(c,w,kW);
+  vec3 sky=PRE*lin(mix(vec3(.80,.88,.95),vec3(.36,.58,.85),smoothstep(0.,.7,R.y))); float tr=smoothstep(.20,.46,R.y+(n2.r-.5)*.16);
+  vec3 re=mix(PRE*lin(vec3(.10,.16,.07)),sky,tr); if(uCube>.5) re=textureCube(tC,vec3(R.x,R.y+.015,R.z)).rgb;
+  float F=.06+.94*pow(1.-nv,4.); vec3 deep=PRE*lin(mix(vec3(.16,.20,.12),vec3(.055,.105,.10),smoothstep(0.,2.5,wat)));
+  vec3 w=mix(deep,re,clamp(F+.12,0.,1.)); w+=SUNL*pow(max(dot(R,uSun),0.),260.)*4.*sv; w*=1.-.4*shade;
+  w=mix(PRE*lin(vec3(.20,.17,.11)),w,smoothstep(0.,.45,wat)); c=mix(c,w,kW);
  }
  // ball shadow
  float bs=length(vP.xz-uBall.xy-uBall.z*vec2(.9,-.48)*1.); c*=1.-uBall.w*.6*smoothstep(uBall.z*.02+.055*max(1.,dist*.03),0.,bs);
@@ -113,13 +123,12 @@ void main(){
   vec2 f=abs(fract(q)-.5); vec2 fw2=fwidth(q); float ln=max(smoothstep(.5-fw2.x*1.3,.5,f.x),smoothstep(.5-fw2.y*1.3,.5,f.y));
   float tt=fract(uTime*(.15+s*9.)+fract(dot(ce,vec2(.37,.71)))); vec2 bp=dir*(tt-.5)*.9; float bd=length(fract(q)-.5-bp);
   float rr=.05+max(fw2.x,fw2.y)*.6; float dot_=smoothstep(rr,rr*.55,bd)*sin(tt*3.1416); vec3 sc=mix(vec3(1.),mix(vec3(1.,.86,.1),vec3(.95,.15,.1),smoothstep(.028,.05,s)),smoothstep(.008,.028,s));
-  float fd=uGrid*smoothstep(-1.,.3,gre)*smoothstep(34.,18.,length(q-uPin.xz)); c=mix(c,vec3(1.),ln*.20*fd); c=mix(c,sc,dot_*fd); }
+  float fd=uGrid*smoothstep(-1.,.3,gre)*smoothstep(34.,18.,length(q-uPin.xz)); c=mix(c,vec3(PRE),ln*.20*fd); c=mix(c,PRE*lin(sc),dot_*fd); }
  // cup
- float cd=length(vP.xz-uPin.xz); float cf=fwidth(cd); c=mix(c,vec3(.97),smoothstep(.068+cf,.068,cd)); c=mix(c,vec3(.03,.04,.03),smoothstep(.055+cf,.055,cd));
+ float cd=length(vP.xz-uPin.xz); float cf=fwidth(cd); c=mix(c,vec3(PRE*.93),smoothstep(.068+cf,.068,cd)); c=mix(c,vec3(.002,.003,.002),smoothstep(.055+cf,.055,cd));
  // landing ring
- if(uAim.w>.01){ float ad=length(vP.xz-uAim.xy),aw=max(uAim.z*.07,fwidth(ad)*1.6); float rg=smoothstep(aw,aw*.35,abs(ad-uAim.z))+smoothstep(aw*1.5,aw*.7,ad); c=mix(c,vec3(1.,.96,.55),clamp(rg,0.,1.)*uAim.w); }
- gl_FragColor=vec4(fogged(c,dist,V),1.);
-}`;
+ if(uAim.w>.01){ float ad=length(vP.xz-uAim.xy),aw=max(uAim.z*.07,fwidth(ad)*1.6); float rg=smoothstep(aw,aw*.35,abs(ad-uAim.z))+smoothstep(aw*1.5,aw*.7,ad); c=mix(c,PRE*lin(vec3(1.,.96,.55)),clamp(rg,0.,1.)*uAim.w); }
+ gl_FragColor=vec4(fogged(c,dist,V),1.);${OUT}}`;
 
 const treeVS = `attribute vec4 iP; attribute vec2 iT; uniform vec2 uCell; uniform float uAsp,uTime; varying vec2 vU; varying float vD,vR,vY; varying vec3 vP;
 void main(){ float h=iP.w; vec3 b=iP.xyz; vec3 to=b-cameraPosition; vec2 r=normalize(vec2(viewMatrix[0][0],viewMatrix[2][0])+1e-5);
@@ -130,13 +139,13 @@ void main(){ float h=iP.w; vec3 b=iP.xyz; vec3 to=b-cameraPosition; vec2 r=norma
 const treeFS = `precision highp float; varying vec2 vU; varying float vD,vR,vY; varying vec3 vP; ${FOG} uniform sampler2D tT; uniform float uBright;
 void main(){ vec4 t=texture2D(tT,vU,-.6); float a=t.a*(1.+min(vD*.0022,.9)); a=(a-.5)/max(fwidth(a),.06)+.5; a*=smoothstep(3.,9.,vD); if(a<.1)discard;
  vec3 V=normalize(vP-cameraPosition); float tw=dot(normalize(V.xz),normalize(uSun.xz)); vec3 c=t.rgb*uBright*(.84+.32*vR)*mix(1.16,.74,smoothstep(-.9,.9,tw));
- c*=mix(.62,1.08,smoothstep(0.,.75,vY)); c*=mix(vec3(1.),vec3(1.06,1.,.88),vR); gl_FragColor=vec4(fogged(c,vD,V),clamp(a,0.,1.)); }`;
+ c*=mix(.62,1.08,smoothstep(0.,.75,vY)); c*=mix(vec3(1.),vec3(1.06,1.,.88),vR); float lw,ls=liveSh(vP,.25*uShP.z,lw); c=lin(c)*PRE*(1.-.55*ls*lw); gl_FragColor=vec4(fogged(c,vD,V),clamp(a,0.,1.));${OUT}}`;
 
-const skyFS = `precision highp float; varying vec3 vP; uniform sampler2D tR; uniform vec3 uSun; uniform float uTime;
-void main(){ vec3 d=normalize(vP); float y=max(d.y,0.); vec3 c=mix(vec3(.80,.885,.95),vec3(.265,.50,.80),pow(smoothstep(0.,.75,y),.62));
+const skyFS = `precision highp float; varying vec3 vP; uniform sampler2D tR; uniform vec3 uSun; uniform float uTime; const float PRE=1.75;
+void main(){ vec3 d=normalize(vP); float y=max(d.y,0.); vec3 c=mix(vec3(.74,.85,.95),vec3(.20,.43,.79),pow(smoothstep(0.,.75,y),.55));
  vec2 q=d.xz/(d.y+.16); float n=texture2D(tR,q*.055+uTime*.0004).g*.55+texture2D(tR,q*.13+.4).g*.28+texture2D(tR,q*.31).g*.17; float cl=smoothstep(.53,.74,n)*smoothstep(.02,.22,d.y);
  float n2=texture2D(tR,q*.055+uTime*.0004+uSun.xz*.012).g*.6+texture2D(tR,q*.13+.4+uSun.xz*.02).g*.4; vec3 cc=mix(vec3(.80,.84,.90),vec3(1.),smoothstep(.75,.40,n2));
- c=mix(c,cc,cl*.82); float an=atan(d.z,d.x); float tl=.030+.016*texture2D(tR,vec2(an*1.9,.2)).g+.010*texture2D(tR,vec2(an*9.,.6)).r; vec3 tc=mix(vec3(.24,.34,.22),vec3(.40,.50,.46),smoothstep(-.02,tl,d.y)); c=mix(tc,c,smoothstep(tl-.003,tl+.003,d.y)); float s=max(dot(d,uSun),0.); c+=vec3(1.,.86,.6)*(pow(s,900.)*2.+pow(s,10.)*.16); gl_FragColor=vec4(c,1.); }`;
+ c=mix(c,cc,cl*.82); float an=atan(d.z,d.x); float tl=.030+.016*texture2D(tR,vec2(an*1.9,.2)).g+.010*texture2D(tR,vec2(an*9.,.6)).r; vec3 tc=mix(vec3(.24,.34,.22),vec3(.40,.50,.46),smoothstep(-.02,tl,d.y)); c=mix(tc,c,smoothstep(tl-.003,tl+.003,d.y)); float s=max(dot(d,uSun),0.); c=pow(c,vec3(2.2))*1.5; c+=vec3(1.,.75,.45)*(pow(s,900.)*14.+pow(s,10.)*.35); gl_FragColor=vec4(c,1.);${OUT}}`;
 
 // tileable multi-octave noise: R fine, G cloud-like, B straw streaks
 function noiseTex() {
@@ -181,7 +190,7 @@ export async function loadWorld(onProgress, opts = {}) {
   const sun = new T.Vector3(...course.sun).normalize();
   const black = new T.CubeTexture(Array(6).fill(0).map(() => { const c = document.createElement('canvas'); c.width = c.height = 1; return c; })); black.needsUpdate = true;
   const tR = noiseTex();
-  const com = { uFog: { value: new T.Color(.70, .80, .88) }, uSun: { value: sun }, uTime: { value: 0 }, uWind: { value: new T.Vector2() } };
+  const com = { uFog: { value: new T.Color().setRGB(.66, .77, .88, T.SRGBColorSpace).multiplyScalar(1.45) }, uSun: { value: sun }, uTime: { value: 0 }, uWind: { value: new T.Vector2() }, tSh: { value: null }, uShM: { value: new T.Matrix4() }, uShP: { value: new T.Vector4() } };
   const U = { ...com, tA: { value: dtex(a, 8) }, tB: { value: dtex(b, 8) }, tS: { value: tex(s, { aniso: 8 }) }, tN: { value: tN }, tR: { value: tR }, tC: { value: black }, uCube: { value: 0 }, uGrid: { value: 0 }, uPR: { value: 1 }, uAim: { value: new T.Vector4(0, 0, 1, 0) }, uBall: { value: new T.Vector4(0, 0, 0, 0) }, uPin: { value: new T.Vector3(0, 0, 0) } };
   const scene = new T.Scene(), ground = new T.ShaderMaterial({ vertexShader: groundVS, fragmentShader: groundFS, uniforms: U });
 
@@ -213,10 +222,10 @@ export async function loadWorld(onProgress, opts = {}) {
   const quad = () => { const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
   const treeMat = (img, cell, asp, br) => new T.ShaderMaterial({ vertexShader: treeVS, fragmentShader: treeFS, uniforms: { ...com, tT: { value: tex(img, { aniso: 2 }) }, uCell: { value: new T.Vector2(...cell) }, uAsp: { value: asp }, uBright: { value: br } }, side: T.DoubleSide, alphaToCoverage: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.ZeroFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor });
   const TR = course.trees, nT = TR.length / 4, trees = []; for (let i = 0; i < nT; i++) { const x = TR[i * 4], z = TR[i * 4 + 1]; trees.push({ x, z, y: hAt(x, z), t: TR[i * 4 + 2], h: TR[i * 4 + 3] }); }
-  const F = makeTrees(trees, com, FOG); scene.add(F.group);   // src/trees.js: 3D near, lighter 3D further, baked pictures far
+  const F = makeTrees(trees, com, FOG, OUT); scene.add(F.group);   // src/trees.js: 3D near, lighter 3D further, baked pictures far
   const sortTrees = (cx, cz) => F.view(new T.Vector3(cx, hAt(cx, cz), cz), true);
   const AZ = course.az, nA = AZ.length / 4, ag = quad(), aP = new Float32Array(nA * 4), aT = new Float32Array(nA * 2); for (let i = 0; i < nA; i++) { const x = AZ[i * 4], z = AZ[i * 4 + 1]; aP.set([x, hAt(x, z), z, AZ[i * 4 + 3]], i * 4); aT[i * 2] = AZ[i * 4 + 2]; }
-  ag.setAttribute('iP', new T.InstancedBufferAttribute(aP, 4)); ag.setAttribute('iT', new T.InstancedBufferAttribute(aT, 2)); ag.instanceCount = nA; const am = new T.Mesh(ag, treeMat(az, [4, 1], 1.15, 1.08)); am.frustumCulled = false; scene.add(am);
+  ag.setAttribute('iP', new T.InstancedBufferAttribute(aP, 4)); ag.setAttribute('iT', new T.InstancedBufferAttribute(aT, 2)); ag.instanceCount = nA; const am = new T.Mesh(ag, treeMat(az, [4, 1], 1.15, 1.08)); am.material.uniforms.tT.value.colorSpace = T.SRGBColorSpace; am.frustumCulled = false; scene.add(am);
   const hash = new Map(); for (const t of trees) { const k = (t.x >> 3) + ',' + (t.z >> 3); (hash.get(k) || hash.set(k, []).get(k)).push(t); }
   const nearTrees = (x, z) => { const o = [], i = x >> 3, j = z >> 3; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const c = hash.get((i + a) + ',' + (j + b)); if (c) o.push(...c); } return o; };
 
@@ -224,10 +233,11 @@ export async function loadWorld(onProgress, opts = {}) {
   const sky = new T.Mesh(new T.SphereGeometry(2400, 32, 20), new T.ShaderMaterial({ vertexShader: `varying vec3 vP; void main(){vP=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww;}`, fragmentShader: skyFS, uniforms: { ...com, tR: { value: tR } }, side: T.BackSide, depthWrite: false })); sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
 
   // stone bridges, clubhouse
-  scene.add(new T.HemisphereLight(0xdfeaff, 0x6b7a4a, 1.7)); const dl = new T.DirectionalLight(0xfff0d0, 2.0); dl.position.copy(sun); scene.add(dl);
+  // the same sky and sun as the shaders (FOG's AMB and SUNL), in three's units: a white surface facing up shows AMB + SUNL
+  { const amb = new T.Color(.21, .26, .36), hl = new T.HemisphereLight(amb.clone().multiplyScalar(Math.PI), amb.clone().multiplyScalar(Math.PI * .44), 1), dl = new T.DirectionalLight(new T.Color(1.46, 1.42, 1.26).multiplyScalar(Math.PI / sun.y), 1); dl.position.copy(sun); scene.add(hl, dl); }
   const sc = document.createElement('canvas'); sc.width = sc.height = 128; const sx = sc.getContext('2d'); sx.fillStyle = '#6f6a60'; sx.fillRect(0, 0, 128, 128);
   for (let j = 0; j < 8; j++) for (let i = -1; i < 6; i++) { const v = 105 + ((i * 37 + j * 91) % 9 + 9) % 9 * 9; sx.fillStyle = `rgb(${v + 12},${v + 4},${v - 10})`; sx.fillRect(i * 26 + (j % 2) * 13 + 1, j * 16 + 1, 24, 14); }
-  const stone = new T.MeshLambertMaterial({ map: Object.assign(new T.CanvasTexture(sc), { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping }) }), turf = new T.MeshLambertMaterial({ color: 0x5f8f35 });
+  const stone = new T.MeshLambertMaterial({ map: Object.assign(new T.CanvasTexture(sc), { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, colorSpace: T.SRGBColorSpace }) }), turf = new T.MeshLambertMaterial({ color: 0x5f8f35 });
   const statics = [];   // merged into one mesh per material below, to keep draw calls down
   function bridge(x, z, dx, dz, L, w) {
     const g = new T.Group(), l = Math.hypot(dx, dz); dx /= l; dz /= l; const h0 = hAt(x - dx * L / 2, z - dz * L / 2), h1 = hAt(x + dx * L / 2, z + dz * L / 2), n = 18, rise = L * .075;
@@ -244,7 +254,7 @@ export async function loadWorld(onProgress, opts = {}) {
   // scoreboards from the map (positions and facing from OpenStreetMap; sizes estimated). Plain boards, no marks.
   { const bc = document.createElement('canvas'); bc.width = 256; bc.height = 96; const bx = bc.getContext('2d'); bx.fillStyle = '#1f4a33'; bx.fillRect(0, 0, 256, 96); bx.fillStyle = '#f2f1ea';
     for (let r = 0; r < 6; r++) for (let c = 0; c < 10; c++) bx.fillRect(14 + c * 23.5, 10 + r * 13.5, 19, 9);
-    const face = new T.MeshLambertMaterial({ map: new T.CanvasTexture(bc) }), frame = new T.MeshLambertMaterial({ color: 0x1a3d2a });
+    const face = new T.MeshLambertMaterial({ map: Object.assign(new T.CanvasTexture(bc), { colorSpace: T.SRGBColorSpace }) }), frame = new T.MeshLambertMaterial({ color: 0x1a3d2a });
     for (const [x, z, dir, main] of course.boards || []) {
       const w = main ? 16 : 6, h = main ? 5 : 2.4, up = main ? 2 : 1, g = new T.Group(), y = hAt(x, z), a = dir * Math.PI / 180;
       const b = new T.Mesh(new T.BoxGeometry(w, h, .35), frame); b.position.y = up + h / 2; g.add(b); const f = new T.Mesh(new T.PlaneGeometry(w - .1, h - .1), face); f.position.set(0, up + h / 2, .177); g.add(f);
@@ -252,20 +262,37 @@ export async function loadWorld(onProgress, opts = {}) {
       g.position.set(x, y, z); g.rotation.y = -a + Math.PI; scene.add(g); statics.push(g);
     } }
   { const by = new Map(); for (const g of statics) { g.updateMatrixWorld(true); g.traverse(o => { if (!o.isMesh) return; const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); q.applyMatrix4(o.matrixWorld); for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); (by.get(o.material) || by.set(o.material, []).get(o.material)).push(q); }); scene.remove(g); }
-    for (const [m, list] of by) scene.add(new T.Mesh(mergeGeometries(list), m)); }
+    for (const [m, list] of by) { const o = new T.Mesh(mergeGeometries(list), m); o.layers.enable(2); scene.add(o); } }   // layer 2: casts live shadows
 
   // grass blades around the player
-  const BN = 9000, bg = new T.InstancedBufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, 0, 1, 0]), 3)); const bP = new T.InstancedBufferAttribute(new Float32Array(BN * 4), 4), bC = new T.InstancedBufferAttribute(new Float32Array(BN * 3), 3); bg.setAttribute('iP', bP); bg.setAttribute('iC', bC);
-  const bm = new T.Mesh(bg, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: com, vertexShader: `attribute vec4 iP; attribute vec3 iC; uniform float uTime; varying vec3 vC; void main(){ float r=fract(sin(dot(iP.xz,vec2(12.9,78.2)))*43758.5); float a=r*6.28; vec2 d=vec2(cos(a),sin(a)); vec3 p=iP.xyz; p.xz+=d*position.x*iP.w*.16; p.y+=position.y*iP.w; p.xz+=vec2(-d.y,d.x)*position.y*iP.w*(.35+.12*sin(uTime*2.+iP.x)); vC=iC*(.72+.5*position.y); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, fragmentShader: `precision mediump float; varying vec3 vC; void main(){gl_FragColor=vec4(vC,1.);}` })); bm.frustumCulled = false; scene.add(bm);
+  const BN = 9000, bg = new T.InstancedBufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, 0, 1, 0]), 3)); const bP = new T.InstancedBufferAttribute(new Float32Array(BN * 4), 4), bC = new T.InstancedBufferAttribute(new Float32Array(BN * 3), 3); bg.setAttribute('iP', bP); bg.setAttribute('iC', bC); const bS = new T.InstancedBufferAttribute(new Float32Array(BN), 1); bg.setAttribute('iS', bS);
+  const bm = new T.Mesh(bg, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: com, vertexShader: `attribute vec4 iP; attribute vec3 iC; attribute float iS; uniform float uTime; varying vec3 vC,vP; varying float vS; void main(){ float r=fract(sin(dot(iP.xz,vec2(12.9,78.2)))*43758.5); float a=r*6.28; vec2 d=vec2(cos(a),sin(a)); vec3 p=iP.xyz; p.xz+=d*position.x*iP.w*.16; p.y+=position.y*iP.w; p.xz+=vec2(-d.y,d.x)*position.y*iP.w*(.35+.12*sin(uTime*2.+iP.x)); vC=iC*(.72+.5*position.y); vP=p; vS=iS; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, fragmentShader: `precision highp float; varying vec3 vC,vP; varying float vS; ${FOG}
+void main(){ float lw,ls=liveSh(vP,.12*uShP.z,lw); float s=mix(vS,ls,lw); gl_FragColor=vec4(lin(vC)*(AMB+SUNL*(1.-s*.92)),1.);${OUT}}` })); bm.frustumCulled = false; scene.add(bm);
   const ps = pixels(s); const shadeAt = (x, z) => ps[(clamp(((z + W.half) / Q) | 0, 0, M - 1) * M + clamp(((x + W.half) / Q) | 0, 0, M - 1)) * 4] / 255;
   function grass(x, z) {
     let n = 0; for (let i = 0; i < BN; i++) { const a = Math.random() * 6.283, r = .06 + 8 * Math.pow(Math.random(), .75), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, l = lie(px, pz); const len = { rough: .062, fairway: .020, straw: .05 }[l]; if (!len || (r < .2 && l !== 'rough')) continue;
-      const k = (1 - .55 * shadeAt(px, pz)) * (.8 + Math.random() * .45), c = l === 'fairway' ? [.36, .58, .19] : l === 'rough' ? [.28, .47, .145] : [.56, .37, .21]; bP.setXYZW(n, px, hAt(px, pz), pz, len * (.6 + Math.random() * .8)); bC.setXYZ(n, c[0] * k, c[1] * k, c[2] * k); n++; }
-    bP.needsUpdate = bC.needsUpdate = true; bg.instanceCount = n;
+      const k = .8 + Math.random() * .45, c = l === 'fairway' ? [.36, .58, .19] : l === 'rough' ? [.28, .47, .145] : [.56, .37, .21]; bP.setXYZW(n, px, hAt(px, pz), pz, len * (.6 + Math.random() * .8)); bC.setXYZ(n, c[0] * k, c[1] * k, c[2] * k); bS.setX(n, shadeAt(px, pz)); n++; }
+    bP.needsUpdate = bC.needsUpdate = bS.needsUpdate = true; bg.instanceCount = n;
   }
   function lod(cam) { for (const c of chunks) { const d = Math.hypot(c.c.x - cam.x, c.c.z - cam.z); const g = c.gs[d < 130 ? 0 : d < 260 ? 1 : d < 520 ? 2 : 3]; if (c.m.geometry !== g) c.m.geometry = g; } }
   // one reflection capture per hole, taken just above the water
-  const crt = new T.WebGLCubeRenderTarget(256, { generateMipmaps: false }), cc = new T.CubeCamera(.5, 2500, crt);
-  function reflect(renderer, x, z) { U.uCube.value = 0; U.tC.value = black; const g = bm.visible; bm.visible = false; cc.position.set(x, hAt(x, z) + .6, z); lod(cc.position); F.view(cc.position, true); cc.update(renderer, scene); bm.visible = g; U.tC.value = crt.texture; U.uCube.value = 1; }
-  return { scene, U, course, sun, setGreens, softGreens: () => soft, sortTrees, treesView: F.view, bakeTrees: F.bake, treeDebug: F.debug, treeTris: F.tris, nearTrees, grass, lod, reflect, noReflect: () => { U.uCube.value = 0; U.tC.value = black; }, shadeAt };
+  const crt = new T.WebGLCubeRenderTarget(256, { generateMipmaps: false, colorSpace: T.SRGBColorSpace }), cc = new T.CubeCamera(.5, 2500, crt);
+  function reflect(renderer, x, z) { U.uCube.value = 0; U.tC.value = black; U.uShP.value.x = 0; const g = bm.visible; bm.visible = false; cc.position.set(x, hAt(x, z) + .6, z); lod(cc.position); F.view(cc.position, true); cc.update(renderer, scene); bm.visible = g; U.tC.value = crt.texture; U.uCube.value = 1; }
+
+  // live shadows: each frame the trees, buildings and flagstick near the player are drawn from the sun into a depth map
+  // SR metres either side of a point ahead of the camera. Texel-snapped so edges do not crawl as the camera moves.
+  const SR = 85, SM = 2048, shRT = new T.WebGLRenderTarget(SM, SM, { depthBuffer: true, depthTexture: new T.DepthTexture(SM, SM), generateMipmaps: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+  shRT.depthTexture.minFilter = shRT.depthTexture.magFilter = T.NearestFilter;
+  const shCam = new T.OrthographicCamera(-SR, SR, SR, -SR, 1, 701); shCam.layers.set(2); shCam.position.copy(sun).multiplyScalar(350); shCam.lookAt(0, 0, 0);
+  const qI = shCam.quaternion.clone().invert(), fwd = new T.Vector3(), fo = new T.Vector3(), tx = 2 * SR / SM;
+  U.tSh.value = shRT.depthTexture; U.uShP.value.set(0, 1 / SM, 1 / 700, 0);
+  function shadows(renderer, cam) {
+    cam.getWorldDirection(fwd); fwd.y = 0; if (fwd.lengthSq() < 1e-6) fwd.set(1, 0, 0); fwd.normalize();
+    fo.copy(cam.position).addScaledVector(fwd, SR * .55); fo.y = hAt(fo.x, fo.z); fo.applyQuaternion(qI); fo.x = Math.round(fo.x / tx) * tx; fo.y = Math.round(fo.y / tx) * tx; fo.applyQuaternion(shCam.quaternion);
+    shCam.position.copy(fo).addScaledVector(sun, 350); shCam.updateMatrixWorld(); U.uShM.value.multiplyMatrices(shCam.projectionMatrix, shCam.matrixWorldInverse);
+    F.view(shCam, false, cam.position); F.shadow(true); U.tSh.value = null;   // never sample the map while drawing into it
+    const was = renderer.getRenderTarget(); renderer.setRenderTarget(shRT); renderer.clear(); renderer.render(scene, shCam); renderer.setRenderTarget(was); F.shadow(false);
+    U.tSh.value = shRT.depthTexture; U.uShP.value.x = 1;
+  }
+  return { scene, U, course, sun, shadows, shadowMap: shRT, setGreens, softGreens: () => soft, sortTrees, treesView: F.view, bakeTrees: F.bake, treeDebug: F.debug, treeTris: F.tris, nearTrees, grass, lod, reflect, noReflect: () => { U.uCube.value = 0; U.tC.value = black; }, shadeAt };
 }

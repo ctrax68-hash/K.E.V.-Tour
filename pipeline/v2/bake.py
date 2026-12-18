@@ -206,6 +206,14 @@ def osm_nodes():
         else: boards.append([x, z, float(tg.get('direction', '0').split(';')[0]), 1 if tg.get('name') == 'Main Leader Board' else 0])
     return boards, oak
 
+def species():
+    """(pine, crown base, crown radius) per tree kind, read from src/species.js so the baked shadows match the drawn trees."""
+    import re
+    src = (root / 'src/species.js').read_text(); out = []
+    for m in re.finditer(r"pine: (\d), base: ([.\d]+), r: ([.\d]+)", src): out.append((int(m[1]), float(m[2]), float(m[3])))
+    assert len(out) == 11, out
+    return out
+
 def magnolia_lane():
     """Magnolia Lane, the entrance drive, from the OpenStreetMap extract, as a line in game metres (or None)."""
     import xml.etree.ElementTree as ET
@@ -395,25 +403,25 @@ def main():
     SN = 2048; q = SN / (2 * H0); el = math.radians(40); ang = math.radians(-28)
     dx, dz = math.cos(ang) / math.tan(el), math.sin(ang) / math.tan(el); lay = np.zeros((SN, SN), np.uint8)
     def E(c, ax, a, v): cv2.ellipse(lay, (int(c[0] * 16), int(c[1] * 16)), (int(ax[0] * 16), int(ax[1] * 16)), a, 0, 360, v, -1, cv2.LINE_AA, 4)
+    SP = species()
     for x, z, ty, h in trees:
-        bx, bz = (x + H0) * q, (z + H0) * q; pine = ty < 5
-        cv2.line(lay, (int(bx * 16), int(bz * 16)), (int((bx + dx * h * .6 * q) * 16), int((bz + dz * h * .6 * q) * 16)), 255, 1, cv2.LINE_AA, 4)
+        bx, bz = (x + H0) * q, (z + H0) * q; pine, cb, cr = SP[ty]
+        cv2.line(lay, (int(bx * 16), int(bz * 16)), (int((bx + dx * h * cb * q) * 16), int((bz + dz * h * cb * q) * 16)), 255, 1, cv2.LINE_AA, 4)
         r = np.random.RandomState(int(abs(x * 7 + z * 13)) % 99991)
-        for _ in range(9 if pine else 7):
-            t = r.uniform(.5, .98) if pine else r.uniform(.3, .95); w = h * (.10 if pine else .22)
-            ox, oz = r.normal(0, w * .6), r.normal(0, w * .6); s = w * r.uniform(.35, .6) * q
+        for _ in range(9 if pine else 7):   # crown clumps between the crown base and the top, as src/species.js draws them
+            t = r.uniform(cb + (1 - cb) * .1, .98); w = h * cr
+            ox, oz = r.normal(0, w * .5), r.normal(0, w * .5); s = w * r.uniform(.45, .7) * q
             E((bx + (dx * h * t + ox) * q, bz + (dz * h * t + oz) * q), (s * 1.5, s), math.degrees(ang), 255)
     for x, z, ty, h in az: E(((x + H0) * q + dx * h * .4 * q, (z + H0) * q + dz * h * .4 * q), (h * .6 * q, h * .45 * q), math.degrees(ang), 230)
     sh = cv2.GaussianBlur(lay, (0, 0), .8).astype(np.float32) / 255
-    ao = cv2.resize(np.clip((sw + 2) / 10, 0, 1), (SN, SN), interpolation=cv2.INTER_AREA) * .35
-    shade = np.clip(1 - (1 - sh * .95) * (1 - ao), 0, 1)
 
     # ---------- write
     def rs2(a, n): return cv2.resize(a.astype(np.float32), (n, n), interpolation=cv2.INTER_AREA)
     def enc(a): return np.clip(rs2(a, SN) / 8 * 127.5 + 127.5, 0, 255).round().astype(np.uint8)
     cv2.imwrite(str(out / 'surf.png'), np.dstack([enc(S['bunk']), enc(S['green']), enc(S['fair'])]), [cv2.IMWRITE_PNG_COMPRESSION, 9])
     cv2.imwrite(str(out / 'surf2.png'), np.dstack([np.zeros((SN, SN), np.uint8), enc(S['wood']), enc(S['water'])]), [cv2.IMWRITE_PNG_COMPRESSION, 9])
-    cv2.imwrite(str(out / 'shade.webp'), (shade * 255).round().astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 72])
+    # shade.webp: tree and azalea shadow only. The game darkens the woods itself from surf2's woods distance, and swaps this for live shadows near the player.
+    cv2.imwrite(str(out / 'shade.webp'), (sh * 255).round().astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 80])
     HN = 1024; h1 = rs2(H, HN); lo, hi = math.floor(float(h1.min())) - 1., math.ceil(float(h1.max())) + 1.
     v = np.clip((h1 - lo) / (hi - lo) * 65535, 0, 65535).round().astype(np.uint32)
     Ag = v.astype(np.float64) / 65535 * (hi - lo) + lo; gr = greens_for_game(Ag, gp, GP, Hf, rep); bunker_report(Ag, bk, Hb, rep)

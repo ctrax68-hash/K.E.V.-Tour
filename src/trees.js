@@ -63,7 +63,7 @@ function atlas() {
     for (let y = cy * 256; y < cy * 256 + 256; y++) for (let xx = cx * 256; xx < cx * 256 + 256; xx++) { const k = (y * S + xx) * 4; if (d[k + 3] < 8) { d[k] = s0 / n; d[k + 1] = s1 / n; d[k + 2] = s2 / n; d[k + 3] = 0; } }
   }
   for (let k = 512 * S * 4; k < d.length; k += 4) d[k + 3] = 255;
-  const t = new T.DataTexture(d, S, S, T.RGBAFormat); t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const t = new T.DataTexture(d, S, S, T.RGBAFormat); t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.anisotropy = 4; t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t;
 }
 const cellRect = i => [(i % 4) * .25 + .002, (i >> 2) * .25 + .002, .246, .246];   // v measured from the top of the image
 const BARK = [[0, .5, .5, .5], [.5, .5, .5, .5]];
@@ -146,8 +146,9 @@ function broad(s, lod) {
 }
 
 // ---- shaders
-const LIGHT = `vec3 treeLit(vec3 a,vec3 N,float k,float leaf,vec3 V){ float d=dot(N,uSun); float w=mix(max(d,0.),max((d+.45)/1.45,0.),leaf);
- return a*(.48+.78*w)*k+a*leaf*.4*pow(max(dot(V,uSun),0.),4.); }`;
+// linear light (AMB, SUNL from world.js FOG); sh: live shadow on this point. Leaves let some light through from behind.
+const LIGHT = `vec3 treeLit(vec3 a,vec3 N,float k,float leaf,vec3 V,float sh){ float d=dot(N,uSun); float w=mix(max(d,0.),max((d+.45)/1.45,0.),leaf)*(1.-sh*.85);
+ return a*k*k*(AMB*1.25+SUNL*.9*w)+a*leaf*SUNL*.4*(1.-sh)*pow(max(dot(V,uSun),0.),4.); }`;
 const meshVS = `attribute vec4 aR; attribute vec3 aX; attribute vec4 iP; attribute vec4 iQ; uniform float uTime; uniform vec2 uWind;
 varying vec2 vU; varying vec4 vR; varying vec3 vN,vP; varying float vAO,vLeaf,vT,vD;
 void main(){ float h=iP.w,c=cos(iQ.x),s=sin(iQ.x); vec3 q=position; q.xz*=iQ.y; vec3 p=vec3(c*q.x+s*q.z,q.y,-s*q.x+c*q.z)*h;
@@ -155,13 +156,13 @@ void main(){ float h=iP.w,c=cos(iQ.x),s=sin(iQ.x); vec3 q=position; q.xz*=iQ.y; 
  float g=sin(uTime*(.7+.04*wm)+ph)*.5+sin(uTime*1.9+ph*1.3)*.22+.4; p.xz+=wd*aX.x*h*(.002+.0009*wm)*g;
  vLeaf=1.-aX.z; p+=vN*vLeaf*aX.x*sin(uTime*(5.+.3*wm)+dot(position,vec3(31.,17.,23.))*20.+ph)*.0011*h*(1.+.12*wm);
  vec3 w=iP.xyz+p; vP=w; vD=length(w-cameraPosition); vU=uv; vR=aR; vAO=aX.y; vT=iQ.z; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
-const meshFS = (fog) => `precision highp float; ${fog} ${LIGHT} uniform sampler2D tT; uniform vec4 uF; uniform float uBake;
+const meshFS = (fog, out) => `precision highp float; ${fog} ${LIGHT} uniform sampler2D tT; uniform vec4 uF; uniform float uBake;
 varying vec2 vU; varying vec4 vR; varying vec3 vN,vP; varying float vAO,vLeaf,vT,vD;
 void main(){ vec4 t; if(vLeaf<.5){ vec2 g=vU; t=textureGrad(tT,vR.xy+fract(g)*vR.zw,dFdx(g)*vR.zw,dFdy(g)*vR.zw); t.a=1.; } else t=texture2D(tT,vU,-.5);
  vec3 N=normalize(vN); if(vLeaf<.5&&!gl_FrontFacing) N=-N; float k=mix(.5,1.08,vAO);
- if(uBake>.5){ if(t.a<.5) discard; gl_FragColor=uBake>1.5?vec4(N*.5+.5,1.):vec4(t.rgb*k,1.); return; }
+ if(uBake>.5){ if(t.a<.5) discard; gl_FragColor=uBake>2.5?vec4(1.):uBake>1.5?vec4(N*.5+.5,1.):vec4(t.rgb*k*k,1.); return; }   // 1 albedo, 2 normal, 3 shadow depth
  float a=t.a*(1.+min(vD*.002,.6)); a=(a-.5)/max(fwidth(a),.05)+.5; a*=smoothstep(uF.x,uF.y,vD)*(1.-smoothstep(uF.z,uF.w,vD))*smoothstep(2.5,7.,vD); if(a<.02)discard;
- vec3 V=normalize(vP-cameraPosition); vec3 c=treeLit(t.rgb*(.9+.2*vT),N,k,vLeaf,V); gl_FragColor=vec4(fogged(c,vD,V),clamp(a,0.,1.)); }`;
+ vec3 V=normalize(vP-cameraPosition); float lw,ls=liveSh(vP+N*.25,.35*uShP.z,lw); vec3 c=treeLit(t.rgb*(.9+.2*vT),N,k,vLeaf,V,ls*lw*.8); gl_FragColor=vec4(fogged(c,vD,V),clamp(a,0.,1.));${out}}`;
 const impVS = `attribute vec4 iP; attribute vec4 iQ; attribute vec3 iS; uniform float uTime; uniform vec2 uWind;
 varying vec2 vU0,vU1; varying float vK,vD,vT,vRo; varying vec3 vP;
 void main(){ vec2 tc=cameraPosition.xz-iP.xz; float A=atan(tc.x,tc.y); vec3 rt=vec3(cos(A),0.,-sin(A)); float h=iP.w;
@@ -170,17 +171,17 @@ void main(){ vec2 tc=cameraPosition.xz-iP.xz; float A=atan(tc.x,tc.y); vec3 rt=v
  float f=mod((A-iQ.x)/6.28318*${ANG}.+${ANG * 4}.,${ANG}.); float i0=floor(f); vK=f-i0; float i1=mod(i0+1.,${ANG}.);
  vec2 cu=vec2(position.x+.5,position.y); vU0=(vec2(i0,iS.x)+cu)/vec2(${ANG}.,${NS}.); vU1=(vec2(i1,iS.x)+cu)/vec2(${ANG}.,${NS}.);
  vRo=iQ.x; vT=iQ.z; vP=p; vD=length(p-cameraPosition); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
-const impFS = (fog) => `precision highp float; ${fog} ${LIGHT} uniform sampler2D tA,tN; uniform vec4 uF; varying vec2 vU0,vU1; varying float vK,vD,vT,vRo; varying vec3 vP;
+const impFS = (fog, out) => `precision highp float; ${fog} ${LIGHT} uniform sampler2D tA,tN; uniform vec4 uF; varying vec2 vU0,vU1; varying float vK,vD,vT,vRo; varying vec3 vP;
 void main(){ vec4 a0=texture2D(tA,vU0),a1=texture2D(tA,vU1); float al=mix(a0.a,a1.a,vK); vec3 col=(a0.rgb*a0.a*(1.-vK)+a1.rgb*a1.a*vK)/max(al,.001);
  vec3 n=mix(texture2D(tN,vU0).xyz,texture2D(tN,vU1).xyz,vK)*2.-1.; float c=cos(vRo),s=sin(vRo); vec3 N=normalize(vec3(c*n.x+s*n.z,n.y,-s*n.x+c*n.z)+1e-4);
  float a=al*(1.+min(vD*.0016,.8)); a=(a-.5)/max(fwidth(a),.05)+.5; a*=smoothstep(uF.x,uF.y,vD); if(a<.02)discard;
- vec3 V=normalize(vP-cameraPosition); vec3 cc=treeLit(col*(.9+.2*vT),N,1.,.85,V); gl_FragColor=vec4(fogged(cc,vD,V),clamp(a,0.,1.)); }`;
+ vec3 V=normalize(vP-cameraPosition); vec3 cc=treeLit(col*(.9+.2*vT),N,1.,.85,V,0.); gl_FragColor=vec4(fogged(cc,vD,V),clamp(a,0.,1.));${out}}`;
 
 // ---- the forest
-export function makeTrees(list, com, FOG) {
+export function makeTrees(list, com, FOG, OUT) {
   const tA = atlas(), blend = { side: T.DoubleSide, alphaToCoverage: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.ZeroFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor };
   const wind = { uWind: com.uWind };
-  const mat = f => new T.ShaderMaterial({ vertexShader: meshVS, fragmentShader: meshFS(FOG), uniforms: { ...com, ...wind, tT: { value: tA }, uF: { value: new T.Vector4(...f) }, uBake: { value: 0 } }, ...blend });
+  const mat = f => new T.ShaderMaterial({ vertexShader: meshVS, fragmentShader: meshFS(FOG, OUT), uniforms: { ...com, ...wind, tT: { value: tA }, uF: { value: new T.Vector4(...f) }, uBake: { value: 0 } }, ...blend });
   const m0 = mat([-1, 0, R0 - M, R0 + M]), m1 = mat([R0 - M, R0 + M, R1 - M, R1 + M]);
   const geo = [0, 1].map(l => SPECIES.map(s => (s.pine ? pine : broad)(s, l)));
   const ext = SPECIES.map((s, i) => { const p = geo[0][i].attributes.position.array; let w = 0, t = 0; for (let k = 0; k < p.length; k += 3) { w = Math.max(w, Math.hypot(p[k], p[k + 2])); t = Math.max(t, p[k + 1]); } return [w * 1.03, t * 1.02]; });
@@ -190,22 +191,22 @@ export function makeTrees(list, com, FOG) {
     const cap = Math.max(1, Math.min(count[i], l ? 1400 : 360)), g = new T.InstancedBufferGeometry(), b = geo[l][i];
     for (const k in b.attributes) g.setAttribute(k, b.attributes[k]); g.setIndex(b.index);
     const iP = new T.InstancedBufferAttribute(new Float32Array(cap * 4), 4), iQ = new T.InstancedBufferAttribute(new Float32Array(cap * 4), 4); iP.setUsage(T.DynamicDrawUsage); iQ.setUsage(T.DynamicDrawUsage);
-    g.setAttribute('iP', iP); g.setAttribute('iQ', iQ); g.instanceCount = 0; const m = new T.Mesh(g, l ? m1 : m0); m.frustumCulled = false; group.add(m); sets.push({ l, i, cap, g, iP, iQ, tris: b.index.count / 3 });
+    g.setAttribute('iP', iP); g.setAttribute('iQ', iQ); g.instanceCount = 0; const m = new T.Mesh(g, l ? m1 : m0); m.frustumCulled = false; m.layers.enable(2); group.add(m); sets.push({ l, i, cap, g, iP, iQ, tris: b.index.count / 3 });
   }
   // baked pictures beyond R1
-  const rtA = new T.WebGLRenderTarget(CW * ANG, CH * NS, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, depthBuffer: true });
+  const rtA = new T.WebGLRenderTarget(CW * ANG, CH * NS, { colorSpace: T.SRGBColorSpace, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, depthBuffer: true });
   const rtN = new T.WebGLRenderTarget(CW * ANG / 2, CH * NS / 2, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, depthBuffer: true });
   const ig = new T.InstancedBufferGeometry(); ig.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0]), 3)); ig.setIndex([0, 1, 2, 0, 2, 3]);
   const nT = list.length, jP = new T.InstancedBufferAttribute(new Float32Array(nT * 4), 4), jQ = new T.InstancedBufferAttribute(new Float32Array(nT * 4), 4), jS = new T.InstancedBufferAttribute(new Float32Array(nT * 3), 3);
   ig.setAttribute('iP', jP); ig.setAttribute('iQ', jQ); ig.setAttribute('iS', jS); ig.instanceCount = 0;
-  const im = new T.Mesh(ig, new T.ShaderMaterial({ vertexShader: impVS, fragmentShader: impFS(FOG), uniforms: { ...com, ...wind, tA: { value: rtA.texture }, tN: { value: rtN.texture }, uF: { value: new T.Vector4(R1 - M, R1 + M, 0, 0) } }, ...blend }));
+  const im = new T.Mesh(ig, new T.ShaderMaterial({ vertexShader: impVS, fragmentShader: impFS(FOG, OUT), uniforms: { ...com, ...wind, tA: { value: rtA.texture }, tN: { value: rtN.texture }, uF: { value: new T.Vector4(R1 - M, R1 + M, 0, 0) } }, ...blend }));
   im.frustumCulled = false; im.visible = false; group.add(im);
 
   function bake(renderer) {
     const sc = new T.Scene(), cam = new T.OrthographicCamera(-1, 1, 1, 0, .1, 10), bm = mat([-1, 0, 1e9, 1e9]); bm.alphaToCoverage = false; bm.blending = T.NoBlending; bm.uniforms.uBake.value = 1;
     const mesh = new T.Mesh(geo[0][0], bm); sc.add(mesh); const was = renderer.getRenderTarget(), ac = renderer.autoClear, cc = renderer.getClearColor(new T.Color()), ca = renderer.getClearAlpha(); renderer.autoClear = false;
     for (const [rt, mode, k] of [[rtA, 1, 1], [rtN, 2, .5]]) {
-      renderer.setRenderTarget(rt); renderer.setClearColor(mode === 1 ? new T.Color(.2, .3, .13) : new T.Color(.5, .75, .5), 0); renderer.clear(); bm.uniforms.uBake.value = mode;
+      renderer.setRenderTarget(rt); renderer.setClearColor(mode === 1 ? new T.Color().setRGB(.2, .3, .13, T.SRGBColorSpace) : new T.Color(.5, .75, .5), 0); renderer.clear(); bm.uniforms.uBake.value = mode;
       for (let i = 0; i < NS; i++) {
         const one = new T.InstancedBufferGeometry(), b = geo[0][i]; for (const k in b.attributes) one.setAttribute(k, b.attributes[k]); one.setIndex(b.index);
         one.setAttribute('iP', new T.InstancedBufferAttribute(new Float32Array([0, 0, 0, 1]), 4)); one.setAttribute('iQ', new T.InstancedBufferAttribute(new Float32Array([0, 1, .5, 0]), 4)); one.instanceCount = 1;
@@ -227,17 +228,20 @@ export function makeTrees(list, com, FOG) {
     ig.instanceCount = n; jP.needsUpdate = jQ.needsUpdate = jS.needsUpdate = true;
   }
   const fr = new T.Frustum(), pm = new T.Matrix4(), sph = new T.Sphere(), lp = new T.Vector3();
-  // cam: a camera to cull against, or a point (everything around it, for the reflection capture)
-  function view(cam, force) {
-    const c = cam.isCamera ? cam.position : cam; if (force || last.distanceToSquared(c) > 9) rebucket(c);
+  // cam: a camera to cull against, or a point (everything around it, for the reflection capture). at: for the sun's view
+  // in the shadow pass, the player's camera position, which picks each tree's level; each tree is then drawn once.
+  function view(cam, force, at) {
+    const c = at || (cam.isCamera ? cam.position : cam); if (force || last.distanceToSquared(c) > 9) rebucket(c);
     if (cam.isCamera) fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const s of sets) s.n = 0; let tris = 0;
     for (let l = 0; l < 2; l++) for (const t of l ? b1 : b0) {
+      if (at && (Math.hypot(t.x - c.x, t.z - c.z) < R0) !== !l) continue;
       if (cam.isCamera) { sph.center.set(t.x, t.y + t.h * .55, t.z); sph.radius = t.h * .62; if (!fr.intersectsSphere(sph)) continue; }
       const s = sets[l * NS + t.t]; if (s.n >= s.cap) continue; s.iP.setXYZW(s.n, t.x, t.y, t.z, t.h); s.iQ.setXYZW(s.n, t.rot, t.w, t.tint, t.ph); s.n++;
     }
     for (const s of sets) { s.g.instanceCount = s.n; s.iP.needsUpdate = s.iQ.needsUpdate = true; tris += s.n * s.tris; }
-    view.tris = tris + ig.instanceCount * 2; lp.copy(c);
+    if (!at) view.tris = tris + ig.instanceCount * 2; else view.shTris = tris; lp.copy(c);
   }
-  return { group, bake, view, debug: { tA, rtA, rtN, sets, im }, tris: SPECIES.map((_, i) => [geo[0][i].index.count / 3, geo[1][i].index.count / 3]) };
+  const shadow = on => { m0.uniforms.uBake.value = m1.uniforms.uBake.value = on ? 3 : 0; };
+  return { group, bake, view, shadow, debug: { tA, rtA, rtN, sets, im }, tris: SPECIES.map((_, i) => [geo[0][i].index.count / 3, geo[1][i].index.count / 3]) };
 }
