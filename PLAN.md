@@ -207,6 +207,8 @@ Keep the bright television look. Listed by how much each one will show on the ph
 9. **Cameras.** Television-style tower and green cameras, replay of the last shot, slow motion near the cup.
 10. **Finish.** Light bloom, background blur on close-ups, smoother edges.
 
+**Phase 3 progress (December 2026):** item 1 (trees) is built: 11 species drawn by code in `src/trees.js` (no tree pictures downloaded; the old 1 MB tree sheet is gone), full 3D under 60 m with bark, needle and leaf clusters and wind from the hole's own wind, a lighter 3D version to 160 m, and pictures baked at load from 8 angles with normals beyond. In headless tests the busiest view is 120 draw calls and 104,000 triangles (static props were merged to make room). Speed on the iPhone is not yet measured.
+
 **Working rules**
 
 - One item per branch. Capture `npm run views` before and after, then check it on the phone.

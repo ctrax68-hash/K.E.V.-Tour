@@ -1,5 +1,7 @@
 // World: terrain, surfaces, trees, water, sky, props. Gamma-space art direction (no colour management).
 import * as T from 'three';
+import { makeTrees } from './trees.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 T.ColorManagement.enabled = false;
 
 export const W = { half: 704, N: 1024, M: 2048 };
@@ -150,8 +152,8 @@ function noiseTex() {
 
 export async function loadWorld(onProgress, opts = {}) {
   const total = 4.0e6; let got = 0; const tick = b => { got += b; onProgress(Math.min(1, got / total)); };
-  const [course, hi, a, b, s, tr, az] = await Promise.all([
-    fetch('course/course.json').then(r => r.json()).then(j => (tick(2.2e5), j)), data('course/height.png', tick), data('course/surf.png', tick), data('course/surf2.png', tick), bitmap('course/shade.webp', tick), bitmap('course/trees.webp', tick), bitmap('course/azalea.webp', tick)]);
+  const [course, hi, a, b, s, az] = await Promise.all([
+    fetch('course/course.json').then(r => r.json()).then(j => (tick(2.2e5), j)), data('course/height.png', tick), data('course/surf.png', tick), data('course/surf2.png', tick), bitmap('course/shade.webp', tick), bitmap('course/azalea.webp', tick)]);
   // surfaces, then heights. Softer greens scales each green's height about its mean (course.json greens: x, z, r, mean, k).
   const pa = a.d, pb = b.d, M = W.M; for (const n of ['fair', 'green', 'bunk', 'water', 'wood']) SF[n] = new Uint8Array(M * M);
   for (let i = 0, k = 0; i < M * M; i++, k += 4) { SF.fair[i] = pa[k]; SF.green[i] = pa[k + 1]; SF.bunk[i] = pa[k + 2]; SF.water[i] = pb[k]; SF.wood[i] = pb[k + 1]; }
@@ -179,7 +181,7 @@ export async function loadWorld(onProgress, opts = {}) {
   const sun = new T.Vector3(...course.sun).normalize();
   const black = new T.CubeTexture(Array(6).fill(0).map(() => { const c = document.createElement('canvas'); c.width = c.height = 1; return c; })); black.needsUpdate = true;
   const tR = noiseTex();
-  const com = { uFog: { value: new T.Color(.70, .80, .88) }, uSun: { value: sun }, uTime: { value: 0 } };
+  const com = { uFog: { value: new T.Color(.70, .80, .88) }, uSun: { value: sun }, uTime: { value: 0 }, uWind: { value: new T.Vector2() } };
   const U = { ...com, tA: { value: dtex(a, 8) }, tB: { value: dtex(b, 8) }, tS: { value: tex(s, { aniso: 8 }) }, tN: { value: tN }, tR: { value: tR }, tC: { value: black }, uCube: { value: 0 }, uGrid: { value: 0 }, uPR: { value: 1 }, uAim: { value: new T.Vector4(0, 0, 1, 0) }, uBall: { value: new T.Vector4(0, 0, 0, 0) }, uPin: { value: new T.Vector3(0, 0, 0) } };
   const scene = new T.Scene(), ground = new T.ShaderMaterial({ vertexShader: groundVS, fragmentShader: groundFS, uniforms: U });
 
@@ -211,12 +213,8 @@ export async function loadWorld(onProgress, opts = {}) {
   const quad = () => { const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
   const treeMat = (img, cell, asp, br) => new T.ShaderMaterial({ vertexShader: treeVS, fragmentShader: treeFS, uniforms: { ...com, tT: { value: tex(img, { aniso: 2 }) }, uCell: { value: new T.Vector2(...cell) }, uAsp: { value: asp }, uBright: { value: br } }, side: T.DoubleSide, alphaToCoverage: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.ZeroFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor });
   const TR = course.trees, nT = TR.length / 4, trees = []; for (let i = 0; i < nT; i++) { const x = TR[i * 4], z = TR[i * 4 + 1]; trees.push({ x, z, y: hAt(x, z), t: TR[i * 4 + 2], h: TR[i * 4 + 3] }); }
-  const tg = quad(), iP = new T.InstancedBufferAttribute(new Float32Array(nT * 4), 4), iT = new T.InstancedBufferAttribute(new Float32Array(nT * 2), 2); iP.setUsage(T.DynamicDrawUsage); tg.setAttribute('iP', iP); tg.setAttribute('iT', iT);
-  const tm = new T.Mesh(tg, treeMat(tr, [4, 2], .5, 1.12)); tm.frustumCulled = false; scene.add(tm);
-  function sortTrees(cx, cz) {
-    for (const t of trees) t.d = (t.x - cx) ** 2 + (t.z - cz) ** 2; const L = trees.filter(t => t.d < 810000).sort((a, b) => a.d - b.d);
-    L.forEach((t, i) => { iP.setXYZW(i, t.x, t.y, t.z, t.h); iT.setX(i, t.t); }); iP.needsUpdate = iT.needsUpdate = true; tg.instanceCount = L.length;
-  }
+  const F = makeTrees(trees, com, FOG); scene.add(F.group);   // src/trees.js: 3D near, lighter 3D further, baked pictures far
+  const sortTrees = (cx, cz) => F.view(new T.Vector3(cx, hAt(cx, cz), cz), true);
   const AZ = course.az, nA = AZ.length / 4, ag = quad(), aP = new Float32Array(nA * 4), aT = new Float32Array(nA * 2); for (let i = 0; i < nA; i++) { const x = AZ[i * 4], z = AZ[i * 4 + 1]; aP.set([x, hAt(x, z), z, AZ[i * 4 + 3]], i * 4); aT[i * 2] = AZ[i * 4 + 2]; }
   ag.setAttribute('iP', new T.InstancedBufferAttribute(aP, 4)); ag.setAttribute('iT', new T.InstancedBufferAttribute(aT, 2)); ag.instanceCount = nA; const am = new T.Mesh(ag, treeMat(az, [4, 1], 1.15, 1.08)); am.frustumCulled = false; scene.add(am);
   const hash = new Map(); for (const t of trees) { const k = (t.x >> 3) + ',' + (t.z >> 3); (hash.get(k) || hash.set(k, []).get(k)).push(t); }
@@ -230,17 +228,18 @@ export async function loadWorld(onProgress, opts = {}) {
   const sc = document.createElement('canvas'); sc.width = sc.height = 128; const sx = sc.getContext('2d'); sx.fillStyle = '#6f6a60'; sx.fillRect(0, 0, 128, 128);
   for (let j = 0; j < 8; j++) for (let i = -1; i < 6; i++) { const v = 105 + ((i * 37 + j * 91) % 9 + 9) % 9 * 9; sx.fillStyle = `rgb(${v + 12},${v + 4},${v - 10})`; sx.fillRect(i * 26 + (j % 2) * 13 + 1, j * 16 + 1, 24, 14); }
   const stone = new T.MeshLambertMaterial({ map: Object.assign(new T.CanvasTexture(sc), { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping }) }), turf = new T.MeshLambertMaterial({ color: 0x5f8f35 });
+  const statics = [];   // merged into one mesh per material below, to keep draw calls down
   function bridge(x, z, dx, dz, L, w) {
     const g = new T.Group(), l = Math.hypot(dx, dz); dx /= l; dz /= l; const h0 = hAt(x - dx * L / 2, z - dz * L / 2), h1 = hAt(x + dx * L / 2, z + dz * L / 2), n = 18, rise = L * .075;
     for (let i = 0; i < n; i++) { const t = (i + .5) / n - .5, y = h0 + (h1 - h0) * (t + .5) + rise * (1 - 4 * t * t), low = rise * 1.15 * Math.max(0, 1 - 7.5 * t * t) * 1.5, bot = Math.min(h0, h1) - 1.6 + low * 1.1, H = Math.max(.45, y - bot); const s = new T.Mesh(new T.BoxGeometry(L / n + .04, H, w), stone); s.position.set(t * L, y - H / 2, 0); g.add(s);
       const tp = new T.Mesh(new T.BoxGeometry(L / n + .04, .06, w - .5), turf); tp.position.set(t * L, y + .02, 0); g.add(tp); for (const q of [-1, 1]) { const r = new T.Mesh(new T.BoxGeometry(L / n + .04, .42, .24), stone); r.position.set(t * L, y + .2, q * (w / 2 - .12)); g.add(r); } }
-    g.position.set(x, 0, z); g.rotation.y = -Math.atan2(dz, dx); scene.add(g);
+    g.position.set(x, 0, z); g.rotation.y = -Math.atan2(dz, dx); scene.add(g); statics.push(g);
   }
   for (const b of course.bridges) bridge(b.x, b.z, b.dx, b.dz, b.len, b.w); // Hogan, Nelson and Sarazen, placed from the course data
   { const g = new T.Group(), wh = new T.MeshLambertMaterial({ color: 0xf7f6f1 }), rf = new T.MeshLambertMaterial({ color: 0x6c6f70 }), dk = new T.MeshLambertMaterial({ color: 0x39473f }); const box = (w, h, d, x, y, z, m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); };
     box(24, 8, 15, 0, 4, 0, wh); box(30, .5, 21, 0, 4.1, 0, wh); box(30, .4, 21, 0, 7.9, 0, wh); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) box(.5, 8, .5, -14.4 + i * 3.6, 4, s * 10, wh); for (let i = 0; i < 6; i++) for (const f of [1.9, 6]) for (const s of [-1, 1]) box(1.3, 2.2, .1, -10 + i * 4, f, s * 7.56, dk);
     const r = new T.Mesh(new T.ConeGeometry(19, 4.6, 4, 1).rotateY(Math.PI / 4), rf); r.scale.set(1.12, 1, .78); r.position.y = 10.4; g.add(r); box(3.4, 2.6, 3.4, 0, 12.6, 0, wh); const c2 = new T.Mesh(new T.ConeGeometry(3, 1.8, 4).rotateY(Math.PI / 4), rf); c2.position.y = 14.8; g.add(c2); for (const s of [-1, 1]) { box(34, 5, 11, s * 30, 2.5, 0, wh); box(35, .8, 12, s * 30, 5.3, 0, rf); }
-    const hs = course.house; g.position.set(hs.x, hAt(hs.x, hs.z) - .3, hs.z); g.rotation.y = hs.rot; scene.add(g); }
+    const hs = course.house; g.position.set(hs.x, hAt(hs.x, hs.z) - .3, hs.z); g.rotation.y = hs.rot; scene.add(g); statics.push(g); }
 
   // scoreboards from the map (positions and facing from OpenStreetMap; sizes estimated). Plain boards, no marks.
   { const bc = document.createElement('canvas'); bc.width = 256; bc.height = 96; const bx = bc.getContext('2d'); bx.fillStyle = '#1f4a33'; bx.fillRect(0, 0, 256, 96); bx.fillStyle = '#f2f1ea';
@@ -248,10 +247,12 @@ export async function loadWorld(onProgress, opts = {}) {
     const face = new T.MeshLambertMaterial({ map: new T.CanvasTexture(bc) }), frame = new T.MeshLambertMaterial({ color: 0x1a3d2a });
     for (const [x, z, dir, main] of course.boards || []) {
       const w = main ? 16 : 6, h = main ? 5 : 2.4, up = main ? 2 : 1, g = new T.Group(), y = hAt(x, z), a = dir * Math.PI / 180;
-      const b = new T.Mesh(new T.BoxGeometry(w, h, .35), [frame, frame, frame, frame, face, frame]); b.position.y = up + h / 2; g.add(b);
+      const b = new T.Mesh(new T.BoxGeometry(w, h, .35), frame); b.position.y = up + h / 2; g.add(b); const f = new T.Mesh(new T.PlaneGeometry(w - .1, h - .1), face); f.position.set(0, up + h / 2, .177); g.add(f);
       for (const s of [-1, 1]) { const p = new T.Mesh(new T.BoxGeometry(.3, up + h, .3), frame); p.position.set(s * (w / 2 - .4), (up + h) / 2, -.3); g.add(p); }
-      g.position.set(x, y, z); g.rotation.y = -a + Math.PI; scene.add(g);
+      g.position.set(x, y, z); g.rotation.y = -a + Math.PI; scene.add(g); statics.push(g);
     } }
+  { const by = new Map(); for (const g of statics) { g.updateMatrixWorld(true); g.traverse(o => { if (!o.isMesh) return; const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); q.applyMatrix4(o.matrixWorld); for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); (by.get(o.material) || by.set(o.material, []).get(o.material)).push(q); }); scene.remove(g); }
+    for (const [m, list] of by) scene.add(new T.Mesh(mergeGeometries(list), m)); }
 
   // grass blades around the player
   const BN = 9000, bg = new T.InstancedBufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, 0, 1, 0]), 3)); const bP = new T.InstancedBufferAttribute(new Float32Array(BN * 4), 4), bC = new T.InstancedBufferAttribute(new Float32Array(BN * 3), 3); bg.setAttribute('iP', bP); bg.setAttribute('iC', bC);
@@ -265,6 +266,6 @@ export async function loadWorld(onProgress, opts = {}) {
   function lod(cam) { for (const c of chunks) { const d = Math.hypot(c.c.x - cam.x, c.c.z - cam.z); const g = c.gs[d < 130 ? 0 : d < 260 ? 1 : d < 520 ? 2 : 3]; if (c.m.geometry !== g) c.m.geometry = g; } }
   // one reflection capture per hole, taken just above the water
   const crt = new T.WebGLCubeRenderTarget(256, { generateMipmaps: false }), cc = new T.CubeCamera(.5, 2500, crt);
-  function reflect(renderer, x, z) { U.uCube.value = 0; U.tC.value = black; const g = bm.visible; bm.visible = false; cc.position.set(x, hAt(x, z) + .6, z); lod(cc.position); cc.update(renderer, scene); bm.visible = g; U.tC.value = crt.texture; U.uCube.value = 1; }
-  return { scene, U, course, sun, setGreens, softGreens: () => soft, sortTrees, nearTrees, grass, lod, reflect, noReflect: () => { U.uCube.value = 0; U.tC.value = black; }, shadeAt };
+  function reflect(renderer, x, z) { U.uCube.value = 0; U.tC.value = black; const g = bm.visible; bm.visible = false; cc.position.set(x, hAt(x, z) + .6, z); lod(cc.position); F.view(cc.position, true); cc.update(renderer, scene); bm.visible = g; U.tC.value = crt.texture; U.uCube.value = 1; }
+  return { scene, U, course, sun, setGreens, softGreens: () => soft, sortTrees, treesView: F.view, bakeTrees: F.bake, treeDebug: F.debug, treeTris: F.tris, nearTrees, grass, lod, reflect, noReflect: () => { U.uCube.value = 0; U.tC.value = black; }, shadeAt };
 }

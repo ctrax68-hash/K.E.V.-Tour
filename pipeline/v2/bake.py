@@ -19,7 +19,7 @@ apply the "Softer greens" switch (today's limit: the steepest 15% of each green 
 fitted the same way with a 0.75 m weight, so their depth and lips are as surveyed (bake_report.json `bunkers`).
 
 Estimated, not measured (PLAN.md section 2, part C): green contours where the greens were rebuilt after the survey
-(1, 8, 15 and 16 before 2025), tree kinds (pine or hardwood), azalea beds, the height of the tee pads built since the
+(1, 8, 15 and 16 before 2025), tree kinds (pine or hardwood, and the species within each), azalea beds, the height of the tee pads built since the
 2018-19 survey (11, 13, 15; see the overrides), the collar width, and each pin's spot within its area."""
 import json, math, pathlib, sys
 import cv2, numpy as np, rasterio, shapely
@@ -206,6 +206,17 @@ def osm_nodes():
         else: boards.append([x, z, float(tg.get('direction', '0').split(';')[0]), 1 if tg.get('name') == 'Main Leader Board' else 0])
     return boards, oak
 
+def magnolia_lane():
+    """Magnolia Lane, the entrance drive, from the OpenStreetMap extract, as a line in game metres (or None)."""
+    import xml.etree.ElementTree as ET
+    from pyproj import Transformer
+    t = Transformer.from_crs('EPSG:4326', 'EPSG:26917', always_xy=True); r = ET.parse(cache / 'osm.xml').getroot()
+    nodes = {n.get('id'): (float(n.get('lon')), float(n.get('lat'))) for n in r.iter('node')}
+    for w in r.iter('way'):
+        if any(x.get('k') == 'name' and x.get('v') == 'Magnolia Lane' for x in w.iter('tag')):
+            E, N = t.transform(*zip(*[nodes[x.get('ref')] for x in w.iter('nd') if x.get('ref') in nodes])); X, Z = to_game(np.array(E), np.array(N))
+            return LineString(list(zip(X, Z)))
+
 def main():
     facts = json.load(open(root / 'course/facts.json')); F, O = features(); rep = {'holes': [], 'notes': []}
     # holes: OpenStreetMap hole lines, tee first, pin last. Main course holes have names; the par 3 course's do not.
@@ -332,16 +343,20 @@ def main():
     # (pipeline/v2/trees.py). Pine or hardwood comes from near-infrared and crown shape, an estimate; the art variant within
     # each kind is random.
     boards, oak = osm_nodes(); TT = [t for t in json.load(open(cache / 'trees_2025.json'))['trees'] if t['standing']]; tx, tz = to_game(np.array([t['E'] for t in TT]), np.array([t['N'] for t in TT]))
-    trees = []; nb = 0; kinds = {'pine': 0, 'hardwood': 0}
+    trees = []; nb = 0; kinds = {'pine': 0, 'hardwood': 0}; ml = magnolia_lane()   # magnolias line the lane (kind estimated)
     for x, z, t in zip(tx, tz, TT):
         h = t['h']
         if abs(x) > H0 - 1 or abs(z) > H0 - 1: continue
         i, j = int((z + H0) / R), int((x + H0) / R)
         if dc[i, j] > 330 and not (oak and math.dist((x, z), oak) < 12): continue
         if ban[i, j] and not (oak and math.dist((x, z), oak) < 12): nb += 1; continue   # on a fairway, green, bunker or water today, or in a tee shot
-        if oak and math.dist((x, z), oak) < 12: trees.append((round(float(x), 1), round(float(z), 1), 5, round(min(h, 40), 1))); kinds['hardwood'] += 1; continue
-        if t['kind'] == 'pine' and h >= 11: ty = int(rs.randint(0, 5)); kinds['pine'] += 1
-        else: ty = (6 if rs.rand() < .5 else 5) if h < 11 else (5 if rs.rand() < .6 else 7); kinds['hardwood'] += 1
+        # species (src/species.js): 0-5 tall pines, 6 young pine, 7 spreading hardwood, 8 upright hardwood, 9 magnolia,
+        # 10 dogwood. Pine or hardwood is the photo/lidar estimate; the rest is estimated from height and place.
+        if oak and math.dist((x, z), oak) < 12: trees.append((round(float(x), 1), round(float(z), 1), 7, round(min(h, 40), 1))); kinds['hardwood'] += 1; continue
+        if t['kind'] == 'pine': ty = int(rs.randint(0, 6)) if h >= 11 else 6; kinds['pine'] += 1
+        elif ml is not None and ml.distance(Point(x, z)) < 15: ty = 9; kinds['magnolia'] = kinds.get('magnolia', 0) + 1
+        elif h < 9: ty = 10 if rs.rand() < .5 else 9 if rs.rand() < .15 else 7; kinds['hardwood'] += 1
+        else: ty = 7 if rs.rand() < .6 else 8; kinds['hardwood'] += 1
         trees.append((round(float(x), 1), round(float(z), 1), ty, round(min(h, 40), 1)))
     rep['notes'].append(f"tree kinds {kinds}; oak trees kept: {sum(1 for t in trees if oak and math.dist(t[:2], oak) < 12)}")
     rep['notes'].append(f'trees {len(trees)} from lidar treetops, {nb} dropped on play areas')

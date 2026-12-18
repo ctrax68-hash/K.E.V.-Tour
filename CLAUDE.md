@@ -9,6 +9,7 @@ K.E.V. Tour is a personal iPhone golf game: 18 real holes, three.js, no backend.
 - `npm test` builds, then runs touch input, two full simulated rounds and `tests/app.py` (save and resume, lost graphics, offline reload, landscape, debug overlay) against `dist/` served at `/K.E.V.-Tour/` (headless Chromium, stepped clock). Any request to another site fails the tests. If Playwright's own browser is missing, set `PW_CHROMIUM` to a Chrome binary.
 - `npm run audit` compares the course with `course/facts.json`. Add `-- -v` to list passes too. It exits 1 while anything fails; `-- --gate` exits 1 only on fails not listed in `course/audit_open.json`.
 - `npm run views` writes all 18 tee views to `tests/out/views.jpg`
+- `python3 tests/compare.py NAME [holes]` writes tee and approach views (default holes 1, 6, 10, 12, 13) to `tests/out/compare-NAME.jpg`, for Phase 3 before and after
 - `npm run icons` redraws the app icons into `public/icons/`
 - Every push runs `.github/workflows/pages.yml` (audit report, audit gate, tests, build). Pushes to `main` also deploy to GitHub Pages.
 
@@ -18,7 +19,8 @@ K.E.V. Tour is a personal iPhone golf game: 18 real holes, three.js, no backend.
 - `src/game.js`: round flow, cameras, swing input, scoring, sound, saving after every shot
 - `src/shell.js`: build stamp, update prompt, install tip, screen wake lock, `?debug=1` overlay
 - `src/physics.js`: flight, bounce, roll, trees, cup, club table
-- `src/world.js`: loading, terrain, shaders, trees, water, bridges, clubhouse
+- `src/world.js`: loading, terrain, shaders, water, bridges, clubhouse (static props are merged into one mesh per material to keep draw calls down)
+- `src/trees.js`: trees, all drawn by code at load: full 3D under 60 m, lighter 3D to 160 m, pictures baked at load from 8 angles (with normals) beyond. `src/species.js`: the 11 species and their crown shapes, shared with the physics so a ball hits what is drawn.
 - `public/course/course.json`: holes (`p` is tee, corners, pin in metres; `pins` are Thursday to Sunday, `pin_src` says where each came from), `greens` (per hole: x, z, radius, mean height, Softer greens scale), trees (x, z, kind, height), azaleas, scoreboards, the clubhouse oak. Softer greens is applied in `world.js` `setGreens`, which rebuilds heights, slopes and the mesh together; the choice is stored in `kev.greens`.
 - `public/course/height.png`: 1024 x 1024 heights, 16-bit split across red (high) and green (low)
 - `public/course/surf.png`, `surf2.png`: signed distance to the edge of each surface, 8 m range, positive inside. `surf`: red fairway, green green, blue bunker. `surf2`: red water, green woods.

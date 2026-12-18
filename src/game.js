@@ -119,7 +119,7 @@ function frame(dt) {
   else if (m === 'fly') { st.ft += dt / st.fd; if (st.ft >= 1) address(); else { const e = st.ft * st.ft * (3 - 2 * st.ft), p = st.curve.getPointAt(e); cp.copy(p); cp.y = Math.max(cp.y, hAt(cp.x, cp.z) + 1.9); const a = H[st.hole].p, k = clamp(e * 1.25 - .1, 0, 1); ct.copy(st.g3); if (a.length > 2) { const q = a[a.length - 2]; ct.lerp(new T.Vector3(q[0], hAt(...q) + 4, q[1]), Math.sin(k * Math.PI * .5) * (e > .35 ? clamp((e - .35) * 2.4, 0, 1) : 0)); } fov = 54; } }
   else if (m === 'aim') { pose(); ease(dt); const g = st.grid && !$('gridb').hidden ? 1 : 0; U.uGrid.value += (g - U.uGrid.value) * Math.min(1, dt * 5); }
   else if (m === 'shot') shotFrame(dt); else if (m === 'done') ease(dt);
-  cam.position.copy(cp); cam.up.set(0, 1, 0); cam.lookAt(ct); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); world.lod(cp); props(); if (m === 'aim') marker(); renderer.render(scene, cam); perf(dt);
+  cam.position.copy(cp); cam.up.set(0, 1, 0); cam.lookAt(ct); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); world.lod(cp); if (st.wind) U.uWind.value.set(st.wind[0], st.wind[1]); world.treesView(cam); props(); if (m === 'aim') marker(); renderer.render(scene, cam); perf(dt);
   debugFrame(rawMs, renderer, { pr, where: st.mode === 'home' ? 'start screen' : `hole ${st.hole + 1} ${st.mode} shot ${st.strokes + (st.mode === 'aim' ? 1 : 0)}${st.lie ? ' ' + st.lie : ''}` });
 }
 function ease(dt) { const k = 1 - Math.exp(-dt * camK); cp.lerp(wp, k); ct.lerp(wt, k); fov += (wf - fov) * k; const g = hAt(cp.x, cp.z) + .5; if (cp.y < g) cp.y = g; }
@@ -218,7 +218,7 @@ window.__g = { trialPutt, setDay, hAt, grad, sd, get renderer() { return rendere
 try {
   renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = T.LinearSRGBColorSpace;
-  world = await loadWorld(p => { $('load').querySelector('i').style.width = p * 100 + '%'; }, { softGreens: store(GREENS) === 'soft' }); ({ scene, U } = world); H = world.course.holes; build(); size(); addEventListener('resize', size);
+  world = await loadWorld(p => { $('load').querySelector('i').style.width = p * 100 + '%'; }, { softGreens: store(GREENS) === 'soft' }); ({ scene, U } = world); H = world.course.holes; build(); world.bakeTrees(renderer); size(); addEventListener('resize', size);
   setDay(+(store(DAY) ?? 3)); initShell(renderer); home(); greensLabel(); pinsLabel(); $('load').remove(); loop();
   let back = false; try { back = sessionStorage.getItem('kev.resume') === '1'; sessionStorage.removeItem('kev.resume'); } catch (e) { } const s = back && loadSave(); if (s) $('bcont').click();
 } catch (e) { console.error(e); $('lmsg').textContent = 'This phone or browser could not start the 3D view. Try opening the page in Safari. (' + e.message + ')'; }

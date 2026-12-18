@@ -84,7 +84,7 @@ with sync_playwright() as p:
     # offline: load once with the service worker, go offline, reload, play a shot
     pg = page(b, live=True, sw='allow')
     pg.wait_for_function("navigator.serviceWorker.ready.then(r=>!!r.active)", timeout=60000)
-    n = pg.evaluate("caches.keys().then(async k=>{let n=0;for(const c of k)n+=(await (await caches.open(c)).keys()).length;return n})"); assert n >= 20, n
+    n = pg.evaluate("caches.keys().then(async k=>{let n=0;for(const c of k)n+=(await (await caches.open(c)).keys()).length;return n})"); import re; want = len(set(re.findall(r'url:"([^"]+)"', (root / 'dist/sw.js').read_text()))); assert want >= 15 and n >= want, (n, want)   # every file in the build's precache list
     pg.reload(); wait_ready(pg); assert pg.evaluate('!!navigator.serviceWorker.controller')
     pg.context.set_offline(True); pg.reload(); wait_ready(pg)
     pg.evaluate('window.__manual=1;__g.renderer.setAnimationLoop(null)'); tee(pg, 12); settle(pg); pg.evaluate('__g.st.wind=[0,0];__g.st.mph=0;__g.hit(__g.st.ref,0,false)')   # calm: 12 is a shallow green over the creek; settle(pg); assert state(pg)['strokes'] == 1

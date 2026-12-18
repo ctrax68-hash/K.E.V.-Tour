@@ -1,5 +1,6 @@
 // Ball flight fitted to published tour launch-monitor averages; bounce, roll, trees, cup.
 import { hAt, grad, lie, sd } from './world.js';
+import { SPECIES, crownAt } from './species.js';
 const G = 9.81, R = .02134, MS = .04593, K = .5 * 1.2 * Math.PI * R * R / MS, YD = .9144;
 export const YARD = YD;
 const len = Math.hypot;
@@ -42,9 +43,9 @@ export function step(b, wind, pin, trees) {
     const ox = b.p[0], oz = b.p[2]; flight(b, dt, wind);
     if ((b.n = (b.n | 0) + 1) % 4 === 0 && trees && !b.hit && b.p[1] - hAt(b.p[0], b.p[2]) > .05) for (const t of trees(b.p[0], b.p[2])) {
       const dx = b.p[0] - t.x, dz = b.p[2] - t.z, d = len(dx, dz), y = (b.p[1] - t.y) / t.h, sp = len(...b.v); if (y > 1 || y < 0) continue;
-      const tr = t.t < 5 ? .011 * t.h : .016 * t.h;
+      const S = SPECIES[t.t] || SPECIES[0], tr = S.trunk * t.h;
       if (d < tr + .35 && y < .93 && Math.random() < .5) { const nx = dx / (d || 1), nz = dz / (d || 1), q = b.v[0] * nx + b.v[2] * nz; b.v = [(b.v[0] - 1.6 * q * nx) * .4 + gauss(), b.v[1] * .3, (b.v[2] - 1.6 * q * nz) * .4 + gauss()]; b.w = 0; b.hit = 1; return 'trunk'; }
-      const pine = t.t < 5, cr = pine ? t.h * .125 * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - .46) / .56))) : t.h * .22 * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - .26) / .74)));
+      const cr = t.h * crownAt(S, y) * (t.w || 1);   // the same crown the tree is drawn with (src/species.js)
       if (d < cr && Math.random() < 1 - Math.exp(-sp / 60 * .20)) { const k = .12 + Math.random() * .4; b.v = [b.v[0] * k + gauss() * 1.6, b.v[1] * .25 - 1, b.v[2] * k + gauss() * 1.6]; b.w *= .1; ev = 'leaves'; b.leaf = (b.leaf | 0) + 1; if (b.leaf > 3) b.hit = 1; break; }
     }
     const h = hAt(b.p[0], b.p[2]) + R;
