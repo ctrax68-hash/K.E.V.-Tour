@@ -22,7 +22,9 @@ Order of work: get it on the phone first, rebuild the course from real survey da
 
 ### What the course check found
 
-`python3 tools/audit.py` compares the game with published facts in `course/facts.json`. Today 82 of 102 checks pass. `docs/audit.md` has the full table.
+`python3 tools/audit.py` compares the game with published facts in `course/facts.json`. The screenshot build passed 82 of 102 checks; the table below is that build.
+
+**Phase 2 progress (December 2026):** the course is now built by `pipeline/v2` from USGS terrain and lidar, OpenStreetMap shapes and the September 2025 aerial photos. 98 of 102 checks pass (`docs/audit.md`). The 13th creek, the stray sand, all hole lengths, the 16th green, the overall drop and all 44 bunkers now pass. The four that still fail (1st carry, 3rd green width, average green size, fairway acres) are explained with photo evidence in `course/provenance.md`; no tolerance or fact was changed. Trees are now 4,702 lidar treetops kept only where the 2025 photo still shows live canopy. Still to do in Phase 2: lidar green surfaces and "Softer greens" (2.3), tees built since the survey (2.3), pine and hardwood sorting and a hand check of trees in play (2.6), four pins per green (2.7), the extra checks (2.8).
 
 | Problem | Detail | Cause |
 |---|---|---|

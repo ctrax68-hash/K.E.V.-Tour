@@ -1,0 +1,6 @@
+{
+  "type": "FeatureCollection",
+  "name": "K.E.V. Tour course overrides",
+  "note": "Corrections applied by pipeline/v2/bake.py on top of OpenStreetMap. Game metres (x east, z south) unless the feature has crs EPSG:26917. Every feature needs a reason. Properties: kind (green, fairway, bunker, tee, water, woods), reason, and optionally replaces or removes (an OSM way id).",
+  "features": []
+}

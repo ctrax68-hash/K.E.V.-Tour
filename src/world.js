@@ -218,11 +218,11 @@ export async function loadWorld(onProgress) {
       const tp = new T.Mesh(new T.BoxGeometry(L / n + .04, .06, w - .5), turf); tp.position.set(t * L, y + .02, 0); g.add(tp); for (const q of [-1, 1]) { const r = new T.Mesh(new T.BoxGeometry(L / n + .04, .42, .24), stone); r.position.set(t * L, y + .2, q * (w / 2 - .12)); g.add(r); } }
     g.position.set(x, 0, z); g.rotation.y = -Math.atan2(dz, dx); scene.add(g);
   }
-  bridge(-24.2, 537.4, 6, 46, 25, 2.4); bridge(-124, 556, 24, 42, 24, 2.2); bridge(-288, 117, -.74, -.68, 17, 2.2);
+  for (const b of course.bridges) bridge(b.x, b.z, b.dx, b.dz, b.len, b.w); // Hogan, Nelson and Sarazen, placed from the course data
   { const g = new T.Group(), wh = new T.MeshLambertMaterial({ color: 0xf7f6f1 }), rf = new T.MeshLambertMaterial({ color: 0x6c6f70 }), dk = new T.MeshLambertMaterial({ color: 0x39473f }); const box = (w, h, d, x, y, z, m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); };
     box(24, 8, 15, 0, 4, 0, wh); box(30, .5, 21, 0, 4.1, 0, wh); box(30, .4, 21, 0, 7.9, 0, wh); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) box(.5, 8, .5, -14.4 + i * 3.6, 4, s * 10, wh); for (let i = 0; i < 6; i++) for (const f of [1.9, 6]) for (const s of [-1, 1]) box(1.3, 2.2, .1, -10 + i * 4, f, s * 7.56, dk);
     const r = new T.Mesh(new T.ConeGeometry(19, 4.6, 4, 1).rotateY(Math.PI / 4), rf); r.scale.set(1.12, 1, .78); r.position.y = 10.4; g.add(r); box(3.4, 2.6, 3.4, 0, 12.6, 0, wh); const c2 = new T.Mesh(new T.ConeGeometry(3, 1.8, 4).rotateY(Math.PI / 4), rf); c2.position.y = 14.8; g.add(c2); for (const s of [-1, 1]) { box(34, 5, 11, s * 30, 2.5, 0, wh); box(35, .8, 12, s * 30, 5.3, 0, rf); }
-    g.position.set(262, hAt(262, -366) - .3, -366); g.rotation.y = -.52; scene.add(g); }
+    const hs = course.house; g.position.set(hs.x, hAt(hs.x, hs.z) - .3, hs.z); g.rotation.y = hs.rot; scene.add(g); }
 
   // grass blades around the player
   const BN = 9000, bg = new T.InstancedBufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, 0, 1, 0]), 3)); const bP = new T.InstancedBufferAttribute(new Float32Array(BN * 4), 4), bC = new T.InstancedBufferAttribute(new Float32Array(BN * 3), 3); bg.setAttribute('iP', bP); bg.setAttribute('iC', bC);

@@ -63,7 +63,7 @@ function home() {
 const norm = (a, b) => { const d = dist(a, b) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
 function place(i) {
   const h = H[i], p = h.p.at(-1); U.uPin.value.set(p[0], hAt(...p), p[1]); pole.position.set(p[0], hAt(...p), p[1]); const d = norm(h.p[0], h.p[1]); tees.forEach((m, k) => { const q = k ? 1.25 : -1.25, x = h.p[0][0] - d[1] * q + d[0] * 1.2, z = h.p[0][1] + d[0] * q + d[1] * 1.2; m.position.set(x, hAt(x, z) + .07, z); });
-  world.sortTrees(h.p[0][0], h.p[0][1]); const wat = { 10: [47, 487], 11: [-30, 541], 12: [-135, 400], 14: [-273, 91], 15: [-355, 68] }[i]; wat ? world.reflect(renderer, ...wat) : world.noReflect(); tracer.pts = []; trace(); U.uAim.value.w = 0; U.uBall.value.w = 0; ball.visible = false; U.uGrid.value = 0;
+  world.sortTrees(h.p[0][0], h.p[0][1]); const wat = world.course.reflect[i]; wat ? world.reflect(renderer, ...wat) : world.noReflect(); tracer.pts = []; trace(); U.uAim.value.w = 0; U.uBall.value.w = 0; ball.visible = false; U.uGrid.value = 0;
 }
 function start(list, hole, scores, shot) { snd.on(); st.list = list; st.scores = scores || Array(18).fill(null); st.live = true; keepAwake(true); $('home').hidden = true; startHole(hole ?? list[0], shot); }
 function startHole(i, r) {

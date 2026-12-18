@@ -23,7 +23,9 @@ K.E.V. Tour is a personal iPhone golf game: 18 real holes, three.js, no backend.
 - `public/course/height.png`: 1024 x 1024 heights, 16-bit split across red (high) and green (low)
 - `public/course/surf.png`, `surf2.png`: signed distance to the edge of each surface, 8 m range, positive inside. `surf`: red fairway, green green, blue bunker. `surf2`: red water, green woods.
 - `course/facts.json`: published facts, sources and tolerances
-- `pipeline/v1/`: the old screenshot-based build. Run `prep.py`, `bake.py`, `trees.py` from that folder. Phase 2 replaces it.
+- `pipeline/v2/`: the course build from source data. `pip install -r pipeline/v2/requirements.txt`, then from the repo root: `python3 pipeline/v2/fetch.py dem naip osm lidar` (downloads into the git-ignored `pipeline/cache/`, about 1 GB), `osm.py`, `lidar.py`, then `cd pipeline/v2 && python3 bake.py`. `overlay.py all` draws each hole on the 2025 aerial photo into `docs/holes/`, which is git-ignored until the photo licence is confirmed.
+- `course/overrides.geojson`: hand corrections applied on top of OpenStreetMap, each with a reason. `course/provenance.md`: source, date and A/B/C category of every feature, and the evidence for each audit fail.
+- `pipeline/v1/`: the old screenshot-based build, kept for reference only.
 
 World units are metres, x east, z south, origin 33.4996, -82.0224.
 
