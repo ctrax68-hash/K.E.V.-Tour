@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Augusta</title>
+<meta name="claude:search" content="A 3D golf game for a phone: all 18 holes of a Georgia course full of tall pines and azaleas, built on real elevation data. Pull back with a thumb and push through to swing, read the greens, and keep a scorecard. Bright, sunny television-golf look with white scoreboard tiles. Also: golf simulator, Amen Corner, par 72 round.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b4a2d">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
+<style>
+:root{--g:#0b4a2d;--w:#fbfbf7;--k:#14211a;--r:#c8102e;--y:#ffd91a;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#9cc3e2;color:var(--k);font:600 18px/1.2 "Barlow Condensed","Arial Narrow",sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+[hidden]{display:none!important}
+.hud{position:fixed;inset:0;pointer-events:none;transition:opacity .25s}.hud.off{opacity:0}.hud.off *{pointer-events:none!important}
+.top{position:absolute;top:calc(10px + var(--t));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.tile{display:flex;background:var(--w);box-shadow:0 2px 10px #0005;border-radius:3px;overflow:hidden;pointer-events:auto}
+.tile b{background:var(--g);color:#fff;font-size:30px;line-height:1;padding:9px 11px;min-width:46px;text-align:center}.tile span{padding:6px 11px 5px;font-size:16px;line-height:1.1}.tile span i{font-style:normal;display:block;font-size:20px}
+.score{font-size:30px;line-height:1;padding:9px 13px;background:var(--w);border-radius:3px;box-shadow:0 2px 10px #0005;pointer-events:auto}.red{color:var(--r)}
+.info{position:absolute;top:calc(66px + var(--t));right:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.wind,.rb{background:#0b2a1bcc;color:#fff;border-radius:24px;height:46px;min-width:46px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;font-size:18px;pointer-events:auto}.rb{padding:0;width:46px}.rb[aria-pressed=true]{background:var(--y);color:var(--k)}.rb svg{width:24px;height:24px}
+.wind svg{width:20px;height:20px}
+.mark{position:absolute;left:0;top:0;color:#fff;text-align:center;font-size:20px;line-height:1;text-shadow:0 1px 4px #000a,0 0 2px #000;white-space:nowrap;will-change:transform}.mark:after{content:"";display:block;margin:4px auto 0;width:0;border:6px solid transparent;border-top-color:var(--y);border-bottom:0}
+.pad{position:absolute;left:0;right:0;bottom:0;height:35%;pointer-events:auto;touch-action:none}
+.bar{position:absolute;left:12px;right:12px;bottom:calc(35% - 2px);display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.club{display:flex;background:var(--w);border-radius:3px;box-shadow:0 2px 10px #0005;pointer-events:auto;overflow:hidden}.club button{width:46px;height:50px;font-size:26px;background:#e8ebe2}.club div{min-width:118px;text-align:center;padding:6px 8px;font-size:20px;line-height:1.05}.club small{display:block;font-size:16px;font-weight:500}
+.lie{background:#0b2a1bcc;color:#fff;border-radius:3px;padding:8px 11px;font-size:17px;line-height:1.15;text-align:right}
+.meter{position:absolute;right:20px;top:26px;bottom:calc(22px + var(--b));width:12px;background:#fff5;border-radius:6px;box-shadow:0 0 0 1.5px #0004}.meter u{position:absolute;left:0;right:0;top:0;height:0;border-radius:6px;background:var(--y)}.meter i{position:absolute;right:-5px;width:22px;height:3px;background:#fff;box-shadow:0 0 3px #000}.meter em{position:absolute;right:26px;transform:translateY(-50%);font-style:normal;color:#fff;font-size:19px;text-shadow:0 1px 4px #000b;white-space:nowrap}
+.thumb{position:absolute;width:74px;height:74px;margin:-37px;border-radius:50%;border:3px solid #fff;background:#ffffff2e;box-shadow:0 0 12px #0006;left:50%;top:34%}
+.hint{position:absolute;left:24px;right:24px;top:calc(34% + 50px);text-align:center;color:#fff;font-size:19px;text-shadow:0 1px 5px #000c;padding:0 40px}
+svg.trace{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.say{position:fixed;left:0;right:0;top:27%;text-align:center;color:#fff;font-weight:700;font-size:58px;line-height:1;text-shadow:0 3px 18px #000a,0 1px 3px #0009;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s}.say.on{opacity:1;transform:none}.say small{display:block;font-size:24px;font-weight:600;margin-top:8px}
+.intro{position:fixed;left:16px;right:16px;bottom:calc(34px + var(--b));color:#fff;text-shadow:0 2px 12px #000b;pointer-events:none}.intro h2{font-size:54px;line-height:.95;font-weight:700}.intro p{font-size:24px;margin-top:6px}
+.sheet{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:auto;touch-action:pan-y}
+.sheet>div{background:var(--g);color:#fff;padding:22px 18px calc(22px + var(--b));width:100%;max-width:640px;margin:0 auto}
+#home{background:linear-gradient(#0000 45%,#06281a99)}#home h1{font-size:82px;line-height:.82;font-weight:700;max-width:640px;width:100%;margin:0 auto;padding:0 18px 16px;color:#fff;text-shadow:0 3px 22px #0009}
+#home p{font-size:19px;font-weight:500;line-height:1.3;margin-bottom:16px;max-width:34em}
+.btn{display:block;width:100%;background:var(--y);color:var(--k);font-size:25px;padding:14px;border-radius:3px;margin-top:10px}.btn.alt{background:#ffffff1f;color:#fff}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 4px}.grid button{background:var(--w);color:var(--k);border-radius:3px;padding:8px 6px 9px;font-size:16px;line-height:1.1;font-weight:500}.grid b{display:block;font-size:28px;line-height:1}
+.cr{font-size:15px!important;margin:12px 0 0!important;color:#d5e5da}
+#card{background:#06281abf;justify-content:center}#card h3{font-size:32px;margin-bottom:12px}
+.sc{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;background:#072f1d;padding:2px;margin-bottom:10px}.sc div{background:var(--w);color:var(--k);text-align:center;font-size:19px;line-height:30px;height:30px}.sc .h{background:#17643f;color:#fff;font-size:17px}.sc .p{background:#e4e9dd;font-weight:500}.sc .u{color:var(--r);font-weight:700}.sc .now{background:var(--y)}
+#load{position:fixed;inset:0;background:var(--g);color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;padding:24px;text-align:center}#load h1{font-size:74px;line-height:.9}#load div{width:220px;height:8px;background:#fff3;border-radius:4px;overflow:hidden}#load i{display:block;height:100%;width:0;background:var(--y)}#load p{font-weight:500;max-width:22em;line-height:1.3}
+@media(min-width:900px){.pad{left:50%;right:auto;width:560px;transform:translateX(-50%)}.bar{max-width:560px;left:50%;right:auto;width:560px;transform:translateX(-50%)}}
+@media(max-height:520px){.pad{height:46%}.bar{bottom:calc(46% - 4px)}.say{font-size:40px;top:18%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="load"><h1>Augusta</h1><div><i></i></div><p id="lmsg">Growing the grass</p></div>
+<canvas id="c" aria-label="Golf course view"></canvas>
+
+<div class="hud off" id="hud">
+  <div class="top">
+    <button class="tile" id="holeb" aria-label="Scorecard"><b id="hn">1</b><span><i id="hname">Tea Olive</i><span id="hpar" style="padding:0">Par 4, 445 yards</span></span></button>
+    <button class="score" id="tot" aria-label="Score to par">E</button>
+  </div>
+  <div class="info">
+    <div class="wind" id="wind"><svg viewBox="0 0 24 24" id="warr"><path d="M12 2l7 9h-4.500v11h-5V11H5z" fill="currentColor"/></svg><span id="wmph">5 mph</span></div>
+    <button class="rb" id="look" aria-pressed="false" aria-label="Look at the target"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 21V3l12 5-12 5"/></svg></button>
+    <button class="rb" id="gridb" aria-pressed="true" aria-label="Show green slope"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8c6-4 12 4 18 0M3 16c6-4 12 4 18 0M8 4v16M16 4v16"/></svg></button>
+  </div>
+  <div class="mark" id="mark"></div>
+  <div class="bar"><div class="club" id="clubw"><button id="cdn" aria-label="More club">&lsaquo;</button><div><span id="cn">Driver</span><small id="cd">285 yards</small></div><button id="cup" aria-label="Less club">&rsaquo;</button></div><div class="lie" id="lie"></div></div>
+  <div class="pad" id="pad"><svg class="trace"><path id="tr" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".75"/></svg><div class="thumb" id="thumb"></div><div class="meter"><u id="mu"></u><i id="mt"></i><em id="me"></em></div><div class="hint" id="hint"></div></div>
+</div>
+<div class="intro" id="intro" hidden><h2 id="iname"></h2><p id="isub"></p></div>
+<div class="say" id="say" role="status"></div>
+
+<div class="sheet" id="home" hidden><h1>Augusta</h1><div><p>Drag the course to aim. Then pull your thumb down for power and push up through the ball.</p><button class="btn" id="bcont" hidden>Continue round</button><button class="btn" id="bplay">Play 18</button><div class="two"><button class="btn alt" id="bamen">Amen Corner</button><button class="btn alt" id="bpick">Pick a hole</button></div><div class="grid" id="grid" hidden></div><p id="best" style="margin:14px 0 0" hidden></p><p class="cr">Course map &copy; OpenStreetMap contributors. Ground heights from the US Geological Survey. A personal, unofficial game.</p></div></div>
+<div class="sheet" id="card" hidden><div><h3 id="ctitle"></h3><div id="cbody"></div><button class="btn" id="cnext">Next hole</button><button class="btn alt" id="cquit">Back to start</button></div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>

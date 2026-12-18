@@ -1,0 +1,250 @@
+{
+ "season": 2026,
+ "total_yards": 7565,
+ "par": 72,
+ "bunkers": 44,
+ "avg_green_sqft": 6486,
+ "fairway_acres": 79,
+ "second_cut_acres": 35,
+ "highest_to_lowest_ft": 175,
+ "green_bend_note": "bend = direction the hole turns, null = straight or not published",
+ "tolerance": {
+  "length_yd": 3,
+  "rise_ft": 5,
+  "clear_yd": 5,
+  "green_yd": 3,
+  "avg_green_pct": 3,
+  "fairway_pct": 8,
+  "drop_ft": 5
+ },
+ "sources": {
+  "media": "https://golf.com/news/masters-scorecard-augusta-national-hole-descriptions/ (Masters media guide text)",
+  "gcsaa": "https://www.bigga.org.uk/static/fc335ca0-a18a-483a-ba9285544f4c575f/BIGGA-GCSAA-Tournament-Factsheets-GCSAA-FOOTER-Masters-Tournament.pdf (2026 sheet)",
+  "gc": "https://www.golfchannel.com/news/hole-hole-look-augusta-national",
+  "elev": "https://golf.com/news/tournaments/masters-the-insane-highs-and-lows-of-augusta-national-terrain/",
+  "split": "https://www.todays-golfer.com/news-and-events/majors/the-masters/crazy-facts-from-augusta-national-the-masters/ (32 greenside, 12 fairway, none on 14)",
+  "card": "https://sportsbrackets.net/2026/03/26/2026-masters-printable-scorecard-tv-schedule-full-tournament-field/",
+  "h1": "https://mastersupdates.com/masters-2026-scorecard/",
+  "g16": "https://sports.yahoo.com/articles/masters-2026-forgotten-history-behind-130844015.html"
+ },
+ "holes": [
+  {
+   "hole": 1,
+   "name": "Tea Olive",
+   "par": 4,
+   "yards": 445,
+   "bend": "R",
+   "fairway_bunkers": 1,
+   "green_bunkers": 1,
+   "water": null,
+   "clear_yd": 317,
+   "clear_src": "h1",
+   "note": "Highest green on the course. Split of 1 fairway + 1 greenside is inferred from the 12/32 totals."
+  },
+  {
+   "hole": 2,
+   "name": "Pink Dogwood",
+   "par": 5,
+   "yards": 585,
+   "bend": "L",
+   "fairway_bunkers": 1,
+   "green_bunkers": 2,
+   "water": null,
+   "rise_ft": -90,
+   "note": "Two large bunkers front the green, left and right. Tee moved 10 yd back and left in 2024."
+  },
+  {
+   "hole": 3,
+   "name": "Flowering Peach",
+   "par": 4,
+   "yards": 350,
+   "bend": null,
+   "fairway_bunkers": 4,
+   "green_bunkers": 1,
+   "water": null,
+   "green": [
+    29,
+    40
+   ],
+   "note": "Green has a thin neck on the left, guarded by the one greenside bunker. Slopes right to left."
+  },
+  {
+   "hole": 4,
+   "name": "Flowering Crab Apple",
+   "par": 3,
+   "yards": 240,
+   "bend": null,
+   "fairway_bunkers": 0,
+   "green_bunkers": 2,
+   "water": null,
+   "note": "Bunkers front right and left side. Slopes to the front."
+  },
+  {
+   "hole": 5,
+   "name": "Magnolia",
+   "par": 4,
+   "yards": 495,
+   "bend": "L",
+   "fairway_bunkers": 2,
+   "green_bunkers": 1,
+   "water": null,
+   "clear_yd": 313,
+   "clear_src": "media",
+   "note": "Both fairway bunkers are left. Greenside bunker is behind."
+  },
+  {
+   "hole": 6,
+   "name": "Juniper",
+   "par": 3,
+   "yards": 180,
+   "bend": null,
+   "fairway_bunkers": 0,
+   "green_bunkers": 1,
+   "water": null,
+   "note": "Elevated tee. Large bunker in front. Three tiers."
+  },
+  {
+   "hole": 7,
+   "name": "Pampas",
+   "par": 4,
+   "yards": 450,
+   "bend": null,
+   "fairway_bunkers": 0,
+   "green_bunkers": 5,
+   "water": null,
+   "note": "Three bunkers in front, two behind."
+  },
+  {
+   "hole": 8,
+   "name": "Yellow Jasmine",
+   "par": 5,
+   "yards": 570,
+   "bend": null,
+   "fairway_bunkers": 1,
+   "green_bunkers": 0,
+   "water": null,
+   "rise_ft": 61,
+   "note": "Fairway bunker right. No greenside bunkers, mounds instead."
+  },
+  {
+   "hole": 9,
+   "name": "Carolina Cherry",
+   "par": 4,
+   "yards": 460,
+   "bend": "L",
+   "fairway_bunkers": 0,
+   "green_bunkers": 2,
+   "water": null,
+   "note": "Both bunkers left of the green. False front, three tiers."
+  },
+  {
+   "hole": 10,
+   "name": "Camellia",
+   "par": 4,
+   "yards": 495,
+   "bend": "L",
+   "fairway_bunkers": 1,
+   "green_bunkers": 1,
+   "water": null,
+   "low_ft": -116,
+   "note": "MacKenzie bunker sits well short of the green. Greenside bunker right. Slopes right to left."
+  },
+  {
+   "hole": 11,
+   "name": "White Dogwood",
+   "par": 4,
+   "yards": 520,
+   "bend": "R",
+   "fairway_bunkers": 0,
+   "green_bunkers": 1,
+   "water": "left",
+   "rise_ft": -62,
+   "note": "Pond left of the green. Bunker right centre."
+  },
+  {
+   "hole": 12,
+   "name": "Golden Bell",
+   "par": 3,
+   "yards": 155,
+   "bend": null,
+   "fairway_bunkers": 0,
+   "green_bunkers": 3,
+   "water": "front",
+   "note": "Rae's Creek in front. One bunker front, two behind."
+  },
+  {
+   "hole": 13,
+   "name": "Azalea",
+   "par": 5,
+   "yards": 545,
+   "bend": "L",
+   "fairway_bunkers": 0,
+   "green_bunkers": 4,
+   "water": "front",
+   "note": "Tributary of Rae's Creek winds across the front of the green. Four bunkers behind. Tee moved back 35 yd in 2023."
+  },
+  {
+   "hole": 14,
+   "name": "Chinese Fir",
+   "par": 4,
+   "yards": 440,
+   "bend": "L",
+   "fairway_bunkers": 0,
+   "green_bunkers": 0,
+   "water": null,
+   "green": [
+    38,
+    40
+   ],
+   "note": "Only hole with no bunker. Green rises nearly 6 ft front right to back left."
+  },
+  {
+   "hole": 15,
+   "name": "Firethorn",
+   "par": 5,
+   "yards": 550,
+   "bend": null,
+   "fairway_bunkers": 0,
+   "green_bunkers": 1,
+   "water": "front",
+   "note": "Pond in front. Bunker right. Shallow, wide green."
+  },
+  {
+   "hole": 16,
+   "name": "Redbud",
+   "par": 3,
+   "yards": 170,
+   "bend": null,
+   "fairway_bunkers": 0,
+   "green_bunkers": 3,
+   "water": "front",
+   "green": [
+    45,
+    null
+   ],
+   "note": "Played over water. Slopes hard right to left."
+  },
+  {
+   "hole": 17,
+   "name": "Nandina",
+   "par": 4,
+   "yards": 450,
+   "bend": null,
+   "fairway_bunkers": 0,
+   "green_bunkers": 2,
+   "water": null,
+   "note": "Front of tee cut by 12 yd for 2026, card went from 440 to 450. No Eisenhower Tree."
+  },
+  {
+   "hole": 18,
+   "name": "Holly",
+   "par": 4,
+   "yards": 465,
+   "bend": "R",
+   "fairway_bunkers": 2,
+   "green_bunkers": 2,
+   "water": null,
+   "note": "Fairway bunkers at the left elbow. Two tiers."
+  }
+ ]
+}

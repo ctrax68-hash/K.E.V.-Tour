@@ -1,0 +1,12 @@
+{
+  "name": "kev-tour",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "start": "python3 -m http.server 5173 -d app",
+    "audit": "python3 tools/audit.py",
+    "test": "python3 tests/touch.py && python3 tests/round.py 2",
+    "views": "python3 tests/views.py"
+  },
+  "dependencies": { "three": "0.180.0" }
+}
