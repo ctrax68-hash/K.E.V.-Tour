@@ -84,7 +84,7 @@ function resumeShot(r) {
   const u = norm([b.p[0], b.p[2]], pin()); cp.set(b.p[0] - u[0] * 9, hAt(b.p[0], b.p[2]) + 3.5, b.p[2] - u[1] * 9); ct.set(b.p[0], hAt(b.p[0], b.p[2]), b.p[2]); wp.copy(cp); wt.copy(ct); fov = wf = 50; $('intro').hidden = true;
   st.ball = b; st.mode = 'shot'; finish(res || 'rest');
 }
-function total() { let s = 0; st.scores.forEach((v, i) => { if (v) s += v - H[i].par; }); $('tot').textContent = s ? (s > 0 ? '+' : '\u2212') + Math.abs(s) : 'E'; $('tot').classList.toggle('red', s < 0); }
+function total() { world.board(st.scores); let s = 0; st.scores.forEach((v, i) => { if (v) s += v - H[i].par; }); $('tot').textContent = s ? (s > 0 ? '+' : '\u2212') + Math.abs(s) : 'E'; $('tot').classList.toggle('red', s < 0); }
 
 // ---------- choosing a shot
 const lieF = { tee: 1, fairway: 1, green: 1, collar: 1, rough: .9, straw: .88, bunker: .86 };

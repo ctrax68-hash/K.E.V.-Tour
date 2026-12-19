@@ -419,7 +419,11 @@ def main():
     def rs2(a, n): return cv2.resize(a.astype(np.float32), (n, n), interpolation=cv2.INTER_AREA)
     def enc(a): return np.clip(rs2(a, SN) / 8 * 127.5 + 127.5, 0, 255).round().astype(np.uint8)
     cv2.imwrite(str(out / 'surf.png'), np.dstack([enc(S['bunk']), enc(S['green']), enc(S['fair'])]), [cv2.IMWRITE_PNG_COMPRESSION, 9])
-    cv2.imwrite(str(out / 'surf2.png'), np.dstack([np.zeros((SN, SN), np.uint8), enc(S['wood']), enc(S['water'])]), [cv2.IMWRITE_PNG_COMPRESSION, 9])
+    # surf2 blue: azalea beds (pine straw under and round each bush, 0 to 255), so the ground and the lie match the flowers
+    bed = np.zeros((SN, SN), np.uint8)
+    for x, z, ty, h in az: cv2.circle(bed, (int(((x + H0) * q) * 16), int(((z + H0) * q) * 16)), int((h * .55 + 1.4) * q * 16), 255, -1, cv2.LINE_AA, 4)
+    bed = cv2.GaussianBlur(bed, (0, 0), 1.2)
+    cv2.imwrite(str(out / 'surf2.png'), np.dstack([bed, enc(S['wood']), enc(S['water'])]), [cv2.IMWRITE_PNG_COMPRESSION, 9])
     # shade.webp: tree and azalea shadow only. The game darkens the woods itself from surf2's woods distance, and swaps this for live shadows near the player.
     cv2.imwrite(str(out / 'shade.webp'), (sh * 255).round().astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 80])
     HN = 1024; h1 = rs2(H, HN); lo, hi = math.floor(float(h1.min())) - 1., math.ceil(float(h1.max())) + 1.

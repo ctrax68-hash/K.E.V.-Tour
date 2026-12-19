@@ -57,7 +57,7 @@ export const sd = (n, x, z) => (bil(SF[n], x, z, W.M, Q) - 127.5) / 127.5 * 8;
 export function lie(x, z) {
   if (sd('water', x, z) > 0) return 'water'; if (sd('bunk', x, z) > .1) return 'bunker';
   const g = sd('green', x, z); if (g > 0) return 'green'; if (g > -.9) return 'collar'; if (sd('fair', x, z) > 0) return 'fairway';
-  return sd('wood', x, z) > 1 ? 'straw' : 'rough';
+  return sd('wood', x, z) > 1 || bil(SF.bed, x, z, W.M, Q) > 128 ? 'straw' : 'rough';   // pine straw under the trees and the azalea beds
 }
 
 // ---------- shaders
@@ -107,6 +107,7 @@ void main(){
  vec3 col=vec3(.36,.565,.20)*(1.+big*.1+(n0.r-.5)*.14*near);
  vec3 straw=mix(vec3(.50,.335,.205),vec3(.345,.215,.13),n1.b)*(1.+(n0.b-.5)*.9*near+big*.3);
  float k2=smoothstep(-2.6,-2.1,fair+wob*.3)*(1.-kF);
+ kP=max(kP,smoothstep(.35,.6,B.b+(n1.g-.5)*.25)*(1.-kF));
  vec3 c=mix(rough,straw,kP*(1.-kF)); c=mix(c,cut2,k2*(1.-kP)); c=mix(c,fw,kF);
  float kC=smoothstep(-1.05,-.8,gre)*(1.-kG); c=mix(c,col,kC); c*=1.-.07*smoothstep(-.2,-.02,gre)*(1.-kG); c=mix(c,gr,kG);
  // bunker: lip then sand
@@ -178,6 +179,25 @@ void main(){ vec3 d=normalize(vP); float y=max(d.y,0.); vec3 c=mix(vec3(.74,.85,
  float n2=texture2D(tR,q*.055+uTime*.0004+uSun.xz*.012).g*.6+texture2D(tR,q*.13+.4+uSun.xz*.02).g*.4; vec3 cc=mix(vec3(.80,.84,.90),vec3(1.),smoothstep(.75,.40,n2));
  c=mix(c,cc,cl*.82); float an=atan(d.z,d.x); float tl=.030+.016*texture2D(tR,vec2(an*1.9,.2)).g+.010*texture2D(tR,vec2(an*9.,.6)).r; vec3 tc=mix(vec3(.24,.34,.22),vec3(.40,.50,.46),smoothstep(-.02,tl,d.y)); c=mix(tc,c,smoothstep(tl-.003,tl+.003,d.y)); float s=max(dot(d,uSun),0.); c=pow(c,vec3(2.2))*1.5; c+=vec3(1.,.75,.45)*(pow(s,900.)*14.+pow(s,10.)*.35); gl_FragColor=vec4(c,1.);${OUT}}`;
 
+// azalea pictures, drawn at load: 4 x 2 cells of 256 px. Cell 2k and 2k+1 share course.json's colour group k (hot pink,
+// red, white, light pink), in two bush shapes. Leaves first, then flower trusses lit from above.
+function azaleas() {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const x = cv.getContext('2d'); let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const PAL = [[[236, 64, 150], [214, 40, 128], [246, 104, 172]], [[214, 30, 58], [190, 22, 48], [232, 70, 84]], [[250, 248, 244], [238, 232, 236], [252, 236, 242]], [[246, 150, 182], [236, 122, 160], [252, 182, 204]]];
+  const rgb = (c, k) => `rgb(${Math.min(255, c[0] * k) | 0},${Math.min(255, c[1] * k) | 0},${Math.min(255, c[2] * k) | 0})`;
+  for (let i = 0; i < 8; i++) {
+    const ox = (i % 4) * 256, oy = (i >> 2) * 256, P = PAL[i >> 1], wide = i % 2 ? .48 : .40, tall = i % 2 ? .62 : .82, inside = (u, v) => { const dx = (u - .5) / wide, dy = (1 - v) / tall; return dx * dx + dy * dy * (dy > 0 ? 1 : 9) < 1 && v < .99; };
+    for (let n = 0; n < 900; n++) { const u = r(), v = r(); if (!inside(u, v)) continue; const k = .55 + .35 * (1 - v) + .2 * r(); x.fillStyle = rgb([44, 78, 34], k); x.beginPath(); x.ellipse(ox + u * 256, oy + v * 256, 6, 3.5, r() * 3, 0, 6.283); x.fill(); }
+    for (let n = 0; n < 1400; n++) { const u = r(), v = r(); if (!inside(u, v) || r() < (v - .2) * .55) continue; const k = .7 + .35 * (1 - v) + .15 * r(), c = P[r() * 3 | 0], cx = ox + u * 256, cy = oy + v * 256, sz = 3.2 + r() * 2.4;
+      for (let p = 0; p < 5; p++) { const a = p * 1.2566 + r() * .3; x.fillStyle = rgb(c, k * (p < 2 ? 1.08 : .95)); x.beginPath(); x.ellipse(cx + Math.cos(a) * sz * .6, cy + Math.sin(a) * sz * .6, sz * .62, sz * .45, a, 0, 6.283); x.fill(); } }
+  }
+  const id = x.getImageData(0, 0, 1024, 512), d = id.data;   // empty pixels take their cell's mean colour, so smaller mipmaps do not darken the edges
+  for (let i = 0; i < 8; i++) { const ox = (i % 4) * 256, oy = (i >> 2) * 256; let m = [0, 0, 0, 0];
+    for (let y = oy; y < oy + 256; y++) for (let xx = ox; xx < ox + 256; xx++) { const k = (y * 1024 + xx) * 4; if (d[k + 3] > 200) { m[0] += d[k]; m[1] += d[k + 1]; m[2] += d[k + 2]; m[3]++; } }
+    for (let y = oy; y < oy + 256; y++) for (let xx = ox; xx < ox + 256; xx++) { const k = (y * 1024 + xx) * 4; if (d[k + 3] < 8) { d[k] = m[0] / m[3]; d[k + 1] = m[1] / m[3]; d[k + 2] = m[2] / m[3]; d[k + 3] = 0; } } }
+  return id;
+}
+
 // tileable multi-octave noise: R fine, G cloud-like, B straw streaks
 function noiseTex() {
   const n = 256, d = new Uint8Array(n * n * 4); let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -192,11 +212,11 @@ function noiseTex() {
 
 export async function loadWorld(onProgress, opts = {}) {
   const total = 4.0e6; let got = 0; const tick = b => { got += b; onProgress(Math.min(1, got / total)); };
-  const [course, hi, a, b, s, az] = await Promise.all([
-    fetch('course/course.json').then(r => r.json()).then(j => (tick(2.2e5), j)), data('course/height.png', tick), data('course/surf.png', tick), data('course/surf2.png', tick), bitmap('course/shade.webp', tick), bitmap('course/azalea.webp', tick)]);
+  const [course, hi, a, b, s] = await Promise.all([
+    fetch('course/course.json').then(r => r.json()).then(j => (tick(2.2e5), j)), data('course/height.png', tick), data('course/surf.png', tick), data('course/surf2.png', tick), bitmap('course/shade.webp', tick)]); const az = azaleas();
   // surfaces, then heights. Softer greens scales each green's height about its mean (course.json greens: x, z, r, mean, k).
-  const pa = a.d, pb = b.d, M = W.M; for (const n of ['fair', 'green', 'bunk', 'water', 'wood']) SF[n] = new Uint8Array(M * M);
-  for (let i = 0, k = 0; i < M * M; i++, k += 4) { SF.fair[i] = pa[k]; SF.green[i] = pa[k + 1]; SF.bunk[i] = pa[k + 2]; SF.water[i] = pb[k]; SF.wood[i] = pb[k + 1]; }
+  const pa = a.d, pb = b.d, M = W.M; for (const n of ['fair', 'green', 'bunk', 'water', 'wood', 'bed']) SF[n] = new Uint8Array(M * M);
+  for (let i = 0, k = 0; i < M * M; i++, k += 4) { SF.fair[i] = pa[k]; SF.green[i] = pa[k + 1]; SF.bunk[i] = pa[k + 2]; SF.water[i] = pb[k]; SF.wood[i] = pb[k + 1]; SF.bed[i] = pb[k + 2]; }
   const N = W.N, p = hi.d, span = course.hi - course.lo, HR = new Float32Array(N * N); HT = new Float32Array(N * N);
   for (let i = 0; i < N * N; i++) HR[i] = course.lo + (p[i * 4] * 256 + p[i * 4 + 1]) / 65535 * span;
   GX = new Float32Array(N * N); GZ = new Float32Array(N * N); const nm = new Uint8Array(N * N * 4);
@@ -255,8 +275,12 @@ export async function loadWorld(onProgress, opts = {}) {
   const TR = course.trees, nT = TR.length / 4, trees = []; for (let i = 0; i < nT; i++) { const x = TR[i * 4], z = TR[i * 4 + 1]; trees.push({ x, z, y: hAt(x, z), t: TR[i * 4 + 2], h: TR[i * 4 + 3] }); }
   const F = makeTrees(trees, com, FOG, OUT); scene.add(F.group);   // src/trees.js: 3D near, lighter 3D further, baked pictures far
   const sortTrees = (cx, cz) => F.view(new T.Vector3(cx, hAt(cx, cz), cz), true);
-  const AZ = course.az, nA = AZ.length / 4, ag = quad(), aP = new Float32Array(nA * 4), aT = new Float32Array(nA * 2); for (let i = 0; i < nA; i++) { const x = AZ[i * 4], z = AZ[i * 4 + 1]; aP.set([x, hAt(x, z), z, AZ[i * 4 + 3]], i * 4); aT[i * 2] = AZ[i * 4 + 2]; }
-  ag.setAttribute('iP', new T.InstancedBufferAttribute(aP, 4)); ag.setAttribute('iT', new T.InstancedBufferAttribute(aT, 2)); ag.instanceCount = nA; const am = new T.Mesh(ag, treeMat(az, [4, 1], 1.15, 1.08)); am.material.uniforms.tT.value.colorSpace = T.SRGBColorSpace; am.frustumCulled = false; scene.add(am);
+  // azaleas: each bush in course.json gets two smaller companions round it, so beds read full (positions estimated)
+  const AZ = course.az, n0 = AZ.length / 4, nA = n0 * 3, ag = quad(), aP = new Float32Array(nA * 4), aT = new Float32Array(nA * 2);
+  for (let i = 0, n = 0; i < n0; i++) { const x = AZ[i * 4], z = AZ[i * 4 + 1], k = AZ[i * 4 + 2], h = AZ[i * 4 + 3];
+    for (let j = 0; j < 3; j++) { const r = (u => u - Math.floor(u))(Math.sin(x * 12.9 + z * 78.2 + j * 37.7) * 43758.5), a = r * 6.283, d = j ? h * (.45 + .25 * r) : 0, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      aP.set([px, hAt(px, pz), pz, h * (j ? .65 + .25 * r : 1)], n * 4); aT[n * 2] = k * 2 + (j === 1 ? 1 : r > .5 ? 1 : 0); n++; } }
+  ag.setAttribute('iP', new T.InstancedBufferAttribute(aP, 4)); ag.setAttribute('iT', new T.InstancedBufferAttribute(aT, 2)); ag.instanceCount = nA; const am = new T.Mesh(ag, treeMat(az, [4, 2], 1.25, 1.0)); am.material.uniforms.tT.value = Object.assign(new T.DataTexture(az.data, 1024, 512, T.RGBAFormat), { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: 2, needsUpdate: true }); am.material.uniforms.tT.value.colorSpace = T.SRGBColorSpace; am.frustumCulled = false; scene.add(am);
   const hash = new Map(); for (const t of trees) { const k = (t.x >> 3) + ',' + (t.z >> 3); (hash.get(k) || hash.set(k, []).get(k)).push(t); }
   const nearTrees = (x, z) => { const o = [], i = x >> 3, j = z >> 3; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const c = hash.get((i + a) + ',' + (j + b)); if (c) o.push(...c); } return o; };
 
@@ -266,26 +290,57 @@ export async function loadWorld(onProgress, opts = {}) {
   // stone bridges, clubhouse
   // the same sky and sun as the shaders (FOG's AMB and SUNL), in three's units: a white surface facing up shows AMB + SUNL
   { const amb = new T.Color(.21, .26, .36), hl = new T.HemisphereLight(amb.clone().multiplyScalar(Math.PI), amb.clone().multiplyScalar(Math.PI * .44), 1), dl = new T.DirectionalLight(new T.Color(1.46, 1.42, 1.26).multiplyScalar(Math.PI / sun.y), 1); dl.position.copy(sun); scene.add(hl, dl); }
-  const sc = document.createElement('canvas'); sc.width = sc.height = 128; const sx = sc.getContext('2d'); sx.fillStyle = '#6f6a60'; sx.fillRect(0, 0, 128, 128);
-  for (let j = 0; j < 8; j++) for (let i = -1; i < 6; i++) { const v = 105 + ((i * 37 + j * 91) % 9 + 9) % 9 * 9; sx.fillStyle = `rgb(${v + 12},${v + 4},${v - 10})`; sx.fillRect(i * 26 + (j % 2) * 13 + 1, j * 16 + 1, 24, 14); }
-  const stone = new T.MeshLambertMaterial({ map: Object.assign(new T.CanvasTexture(sc), { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, colorSpace: T.SRGBColorSpace }) }), turf = new T.MeshLambertMaterial({ color: 0x5f8f35 });
+  // dressed stone, 256 px for 2 m: courses of varied blocks in pale mortar, each block weathered
+  const sc = document.createElement('canvas'); sc.width = sc.height = 256; const sx = sc.getContext('2d'); sx.fillStyle = '#8d877b'; sx.fillRect(0, 0, 256, 256); let sr = 5; const rr = () => (sr = (sr * 16807) % 2147483647) / 2147483647;
+  for (let y = 0; y < 256;) { const hh = 22 + (rr() * 14 | 0); for (let x = -rr() * 40; x < 256;) { const ww = 30 + rr() * 46, v = 112 + rr() * 52; for (const dx of [0, 256, -256]) { sx.fillStyle = `rgb(${v + 10 | 0},${v + 3 | 0},${v - 12 | 0})`; sx.fillRect(x + dx + 2, y + 2, ww - 3, hh - 3);
+        for (let k = 0; k < 10; k++) { sx.fillStyle = `rgba(${rr() < .5 ? '40,38,30' : '220,214,200'},${.05 + rr() * .08})`; sx.fillRect(x + dx + 2 + rr() * (ww - 8), y + 2 + rr() * (hh - 8), 3 + rr() * 8, 2 + rr() * 5); } } x += ww; } y += hh; }
+  const stone = new T.MeshLambertMaterial({ map: Object.assign(new T.CanvasTexture(sc), { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, colorSpace: T.SRGBColorSpace, anisotropy: 4 }) }), turf = new T.MeshLambertMaterial({ color: 0x5f8f35 });
   const statics = [];   // merged into one mesh per material below, to keep draw calls down
+  // a stone arch bridge: each side wall cut from one profile with the arch through it, a turf deck along the curve, parapets
+  // with cap stones. Spans and widths from the map; arch sizes estimated.
+  const capM = new T.MeshLambertMaterial({ color: 0xb3ab9a });
   function bridge(x, z, dx, dz, L, w) {
-    const g = new T.Group(), l = Math.hypot(dx, dz); dx /= l; dz /= l; const h0 = hAt(x - dx * L / 2, z - dz * L / 2), h1 = hAt(x + dx * L / 2, z + dz * L / 2), n = 18, rise = L * .075;
-    for (let i = 0; i < n; i++) { const t = (i + .5) / n - .5, y = h0 + (h1 - h0) * (t + .5) + rise * (1 - 4 * t * t), low = rise * 1.15 * Math.max(0, 1 - 7.5 * t * t) * 1.5, bot = Math.min(h0, h1) - 1.6 + low * 1.1, H = Math.max(.45, y - bot); const s = new T.Mesh(new T.BoxGeometry(L / n + .04, H, w), stone); s.position.set(t * L, y - H / 2, 0); g.add(s);
-      const tp = new T.Mesh(new T.BoxGeometry(L / n + .04, .06, w - .5), turf); tp.position.set(t * L, y + .02, 0); g.add(tp); for (const q of [-1, 1]) { const r = new T.Mesh(new T.BoxGeometry(L / n + .04, .42, .24), stone); r.position.set(t * L, y + .2, q * (w / 2 - .12)); g.add(r); } }
+    const g = new T.Group(), l = Math.hypot(dx, dz); dx /= l; dz /= l; const h0 = hAt(x - dx * L / 2, z - dz * L / 2), h1 = hAt(x + dx * L / 2, z + dz * L / 2), rise = L * .07, n = 24;
+    let low = 1e9; for (let i = 0; i <= 8; i++) { const t = i / 8 - .5; low = Math.min(low, hAt(x + dx * L * t, z + dz * L * t)); }
+    const top = t => h0 + (h1 - h0) * (t + .5) + rise * (1 - 4 * t * t), bot = low - 1.2, sh = new T.Shape(), uv = 1 / 2;
+    sh.moveTo(-L / 2, bot); sh.lineTo(L / 2, bot); for (let i = n; i >= 0; i--) { const t = i / n - .5; sh.lineTo(t * L, top(t)); }
+    const span = L * .34, ah = Math.max(.8, top(0) - bot - .75), hole = new T.Path(); hole.moveTo(-span, bot); for (let i = 0; i <= 20; i++) { const a = Math.PI * (1 - i / 20); hole.lineTo(Math.cos(a) * span, bot + Math.sin(a) * ah); } sh.holes.push(hole);
+    const wall = new T.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }); wall.translate(0, 0, -w / 2);
+    { const p = wall.attributes.position, u = wall.attributes.uv; for (let i = 0; i < p.count; i++) { const nz = Math.abs(p.getZ(i)) > w / 2 - .01; u.setXY(i, (nz ? p.getX(i) : p.getX(i) + p.getZ(i)) * uv, p.getY(i) * uv); } }
+    g.add(new T.Mesh(wall, stone));
+    for (let i = 0; i < n; i++) { const t0 = i / n - .5, t1 = (i + 1) / n - .5, tm = (t0 + t1) / 2, y = top(tm), sl = Math.atan2(top(t1) - top(t0), L / n), len = L / n / Math.cos(sl) + .02;
+      const tp = new T.Mesh(new T.BoxGeometry(len, .06, w - .56), turf); tp.position.set(tm * L, y + .03, 0); tp.rotation.z = sl; g.add(tp);
+      for (const q of [-1, 1]) { const r = new T.Mesh(new T.BoxGeometry(len, .5, .26), stone); r.position.set(tm * L, y + .25, q * (w / 2 - .13)); r.rotation.z = sl; g.add(r); const c = new T.Mesh(new T.BoxGeometry(len, .07, .32), capM); c.position.set(tm * L, y + .535, q * (w / 2 - .13)); c.rotation.z = sl; g.add(c); } }
     g.position.set(x, 0, z); g.rotation.y = -Math.atan2(dz, dx); scene.add(g); statics.push(g);
   }
   for (const b of course.bridges) bridge(b.x, b.z, b.dx, b.dz, b.len, b.w); // Hogan, Nelson and Sarazen, placed from the course data
   { const g = new T.Group(), wh = new T.MeshLambertMaterial({ color: 0xf7f6f1 }), rf = new T.MeshLambertMaterial({ color: 0x6c6f70 }), dk = new T.MeshLambertMaterial({ color: 0x39473f }); const box = (w, h, d, x, y, z, m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); };
-    box(24, 8, 15, 0, 4, 0, wh); box(30, .5, 21, 0, 4.1, 0, wh); box(30, .4, 21, 0, 7.9, 0, wh); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) box(.5, 8, .5, -14.4 + i * 3.6, 4, s * 10, wh); for (let i = 0; i < 6; i++) for (const f of [1.9, 6]) for (const s of [-1, 1]) box(1.3, 2.2, .1, -10 + i * 4, f, s * 7.56, dk);
-    const r = new T.Mesh(new T.ConeGeometry(19, 4.6, 4, 1).rotateY(Math.PI / 4), rf); r.scale.set(1.12, 1, .78); r.position.y = 10.4; g.add(r); box(3.4, 2.6, 3.4, 0, 12.6, 0, wh); const c2 = new T.Mesh(new T.ConeGeometry(3, 1.8, 4).rotateY(Math.PI / 4), rf); c2.position.y = 14.8; g.add(c2); for (const s of [-1, 1]) { box(34, 5, 11, s * 30, 2.5, 0, wh); box(35, .8, 12, s * 30, 5.3, 0, rf); }
+    // white painted walls with tall windows and dark green shutters (drawn here; window counts estimated)
+    const facade = (cols, rows) => { const c = document.createElement('canvas'); c.width = cols * 64; c.height = rows * 96; const q = c.getContext('2d'); q.fillStyle = '#f4f2ea'; q.fillRect(0, 0, c.width, c.height); q.fillStyle = 'rgba(0,0,0,.05)'; for (let y = 0; y < c.height; y += 6) q.fillRect(0, y, c.width, 1);
+      for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) { const x0 = k * 64 + 20, y0 = r * 96 + 18; q.fillStyle = '#2b3a33'; q.fillRect(x0, y0, 24, 56); q.fillStyle = '#5d6f74'; for (const [a, b] of [[2, 2], [13, 2], [2, 29], [13, 29]]) q.fillRect(x0 + a, y0 + b, 9, 25); q.fillStyle = '#1f4a33'; q.fillRect(x0 - 11, y0, 9, 56); q.fillRect(x0 + 26, y0, 9, 56); q.fillStyle = '#e8e4d8'; q.fillRect(x0 - 3, y0 - 5, 30, 4); }
+      return new T.MeshLambertMaterial({ map: Object.assign(new T.CanvasTexture(c), { colorSpace: T.SRGBColorSpace, anisotropy: 4 }) }); };
+    const fM = facade(6, 2), fW = facade(8, 1);
+    box(24, 8, 15, 0, 4, 0, fM); box(30, .5, 21, 0, 4.1, 0, wh); box(30, .4, 21, 0, 7.9, 0, wh); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) box(.5, 8, .5, -14.4 + i * 3.6, 4, s * 10, wh);
+    for (let i = 0; i < 34; i++) for (const s of [-1, 1]) box(.06, .9, .06, -14.6 + i * .88, 4.85, s * 10.2, wh); for (const s of [-1, 1]) box(29.4, .07, .08, 0, 5.3, s * 10.2, wh);   // upper porch rail
+    for (const s of [-1, 1]) box(1.4, 3.6, 1.4, s * 8.5, 12, 3, wh);   // chimneys
+    const r = new T.Mesh(new T.ConeGeometry(19, 4.6, 4, 1).rotateY(Math.PI / 4), rf); r.scale.set(1.12, 1, .78); r.position.y = 10.4; g.add(r); box(3.4, 2.6, 3.4, 0, 12.6, 0, wh); for (const [a, b] of [[1.71, 0], [-1.71, 0], [0, 1.71], [0, -1.71]]) box(a ? .04 : 1.4, 1.5, a ? 1.4 : .04, a, 12.7, b, dk);   // cupola windows const c2 = new T.Mesh(new T.ConeGeometry(3, 1.8, 4).rotateY(Math.PI / 4), rf); c2.position.y = 14.8; g.add(c2); for (const s of [-1, 1]) { box(34, 5, 11, s * 30, 2.5, 0, fW); box(35, .8, 12, s * 30, 5.3, 0, rf); }
     const hs = course.house; g.position.set(hs.x, hAt(hs.x, hs.z) - .3, hs.z); g.rotation.y = hs.rot; scene.add(g); statics.push(g); }
 
   // scoreboards from the map (positions and facing from OpenStreetMap; sizes estimated). Plain boards, no marks.
-  { const bc = document.createElement('canvas'); bc.width = 256; bc.height = 96; const bx = bc.getContext('2d'); bx.fillStyle = '#1f4a33'; bx.fillRect(0, 0, 256, 96); bx.fillStyle = '#f2f1ea';
-    for (let r = 0; r < 6; r++) for (let c = 0; c < 10; c++) bx.fillRect(14 + c * 23.5, 10 + r * 13.5, 19, 9);
-    const face = new T.MeshLambertMaterial({ map: Object.assign(new T.CanvasTexture(bc), { colorSpace: T.SRGBColorSpace }) }), frame = new T.MeshLambertMaterial({ color: 0x1a3d2a });
+  // Our own lettering: hole numbers, par, and the player's round as it is played (red under par, as boards of this kind do).
+  const bc = document.createElement('canvas'); bc.width = 1024; bc.height = 320; const bTex = Object.assign(new T.CanvasTexture(bc), { colorSpace: T.SRGBColorSpace, anisotropy: 4 });
+  function board(scores = []) {
+    const bx = bc.getContext('2d'), F = n => `600 ${n}px "Barlow Condensed", "Arial Narrow", sans-serif`, cw = 46, x0 = 120; bx.fillStyle = '#1f4a33'; bx.fillRect(0, 0, 1024, 320);
+    bx.fillStyle = '#f2f1ea'; bx.font = F(40); bx.textAlign = 'center'; bx.textBaseline = 'middle'; bx.fillText('LEADERS', 512, 30);
+    const rows = [['HOLE', i => String(i + 1)], ['PAR', i => String(course.holes[i].par)], ['YOU', i => scores[i] ? String(scores[i]) : ''], ['', () => ''], ['', () => '']];
+    rows.forEach(([lab, f], r) => { const y = 64 + r * 50; bx.fillStyle = '#f2f1ea'; bx.font = F(30); bx.textAlign = 'left'; bx.fillText(lab, 18, y + 20); bx.textAlign = 'center';
+      for (let i = 0; i < 18; i++) { const x = x0 + i * cw; bx.fillStyle = r < 2 ? '#1f4a33' : '#f2f1ea'; bx.fillRect(x + 3, y, cw - 6, 40); const t = f(i); if (!t) continue; const v = +t, par = course.holes[i].par;
+        bx.fillStyle = r < 2 ? '#f2f1ea' : v < par ? '#c8202a' : '#1d1d1d'; bx.font = F(r < 2 ? 26 : 32); bx.fillText(t, x + cw / 2, y + 21); }
+      if (r === 2) { const done = scores.map((v, i) => v ? v - course.holes[i].par : 0).reduce((a, b) => a + b, 0), x = x0 + 18 * cw; bx.fillStyle = '#f2f1ea'; bx.fillRect(x + 3, y, 60, 40); bx.fillStyle = done < 0 ? '#c8202a' : '#1d1d1d'; bx.font = F(32); bx.fillText(scores.some(v => v) ? (done ? (done > 0 ? '+' : '') + done : 'E') : '', x + 33, y + 21); } });
+    bTex.needsUpdate = true;
+  }
+  board(); document.fonts?.load?.('600 32px "Barlow Condensed"').then(() => board(), () => { });
+  { const face = new T.MeshLambertMaterial({ map: bTex, emissive: 0xffffff, emissiveMap: bTex, emissiveIntensity: .35 }), frame = new T.MeshLambertMaterial({ color: 0x1a3d2a });
     for (const [x, z, dir, main] of course.boards || []) {
       const w = main ? 16 : 6, h = main ? 5 : 2.4, up = main ? 2 : 1, g = new T.Group(), y = hAt(x, z), a = dir * Math.PI / 180;
       const b = new T.Mesh(new T.BoxGeometry(w, h, .35), frame); b.position.y = up + h / 2; g.add(b); const f = new T.Mesh(new T.PlaneGeometry(w - .1, h - .1), face); f.position.set(0, up + h / 2, .177); g.add(f);
@@ -338,5 +393,5 @@ void main(){ float lw,ls=liveSh(vP,.12*uShP.z,lw); float s=mix(vS,ls,lw); gl_Fra
   }
   function ring(x, z) { U.uRing.value.set(x, z, 0, 1); ringT = 0; }
   function step(dt) { if (ringT >= 0) { ringT += dt; U.uRing.value.z = ringT; if (ringT > 4) { ringT = -1; U.uRing.value.w = 0; } } }
-  return { scene, U, course, sun, shadows, setHole, reflectTick, ring, step, shadowMap: shRT, setGreens, softGreens: () => soft, sortTrees, treesView: F.view, bakeTrees: F.bake, treeDebug: F.debug, treeTris: F.tris, nearTrees, grass, lod, reflect, noReflect: () => { U.uCube.value = 0; U.tC.value = black; }, shadeAt };
+  return { scene, U, course, sun, shadows, setHole, board, reflectTick, ring, step, shadowMap: shRT, setGreens, softGreens: () => soft, sortTrees, treesView: F.view, bakeTrees: F.bake, treeDebug: F.debug, treeTris: F.tris, nearTrees, grass, lod, reflect, noReflect: () => { U.uCube.value = 0; U.tC.value = black; }, shadeAt };
 }
