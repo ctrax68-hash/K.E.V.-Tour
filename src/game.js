@@ -4,6 +4,7 @@ import '@fontsource/barlow-condensed/latin-500.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import { initShell, keepAwake, debugFrame } from './shell.js';
+import { postOK, makePost } from './post.js';
 import { loadWorld, hAt, grad, lie, sd, OUT, LIGHTS } from './world.js';
 import { makeFx } from './fx.js';
 import { CLUBS, YARD, GREEN_DECEL, launch, shotOf, speedFor, predict, step, dropSpot } from './physics.js';
@@ -22,7 +23,7 @@ const snd = { ctx: null, on() { if (!this.ctx && AC) { try { this.ctx = new AC()
   birds() { const go = () => { const c = this.ctx; if (c.state === 'running' && !document.hidden) { const t = c.currentTime + .02, k = Math.random(), g = .018 + Math.random() * .03; if (k < .45) { const n = 3 + (Math.random() * 4 | 0), f = 3000 + Math.random() * 1400; for (let i = 0; i < n; i++) this.tone(t + i * .17, f * 1.15, f * .8, .13, g); } else if (k < .75) { const f = 2300 + Math.random() * 600; this.tone(t, f, f * 1.5, .22, g); this.tone(t + .3, f * 1.5, f * .9, .3, g); } else for (let i = 0; i < 9; i++) this.tone(t + i * .07, 4200, 3700, .05, g * .7); } setTimeout(go, 900 + Math.random() * 3800); }; go(); } };
 
 // ---------- boot
-let world, scene, U, H, renderer, fx, cam = new T.PerspectiveCamera(52, 1, .08, 5200), ball, flag, pole, tracer, tees;
+let world, scene, U, H, renderer, post = null, fx, cam = new T.PerspectiveCamera(52, 1, .08, 5200), ball, flag, pole, tracer, tees;
 const st = { mode: 'load', hole: 0, strokes: 0, scores: Array(18).fill(null), list: [...Array(18).keys()], b: [0, 0], aim: 0, club: 0, wind: [0, 0], grid: true, look: false };
 const cp = new T.Vector3(), ct = new T.Vector3(), wp = new T.Vector3(), wt = new T.Vector3(); let fov = 52, wf = 52, camK = 6, speed = 1;
 // The round is saved after every shot. Version 2 adds the exact lie; version 1 (hole only) still loads.
@@ -120,8 +121,8 @@ function frame(dt) {
   else if (m === 'fly') { st.ft += dt / st.fd; if (st.ft >= 1) address(); else { const e = st.ft * st.ft * (3 - 2 * st.ft), p = st.curve.getPointAt(e); cp.copy(p); cp.y = Math.max(cp.y, hAt(cp.x, cp.z) + 1.9); const a = H[st.hole].p, k = clamp(e * 1.25 - .1, 0, 1); ct.copy(st.g3); if (a.length > 2) { const q = a[a.length - 2]; ct.lerp(new T.Vector3(q[0], hAt(...q) + 4, q[1]), Math.sin(k * Math.PI * .5) * (e > .35 ? clamp((e - .35) * 2.4, 0, 1) : 0)); } fov = 54; } }
   else if (m === 'aim') { pose(); ease(dt); const g = st.grid && !$('gridb').hidden ? 1 : 0; U.uGrid.value += (g - U.uGrid.value) * Math.min(1, dt * 5); }
   else if (m === 'shot') shotFrame(dt); else if (m === 'done') ease(dt); else if (m === 'replay') replayFrame(dt);
-  cam.position.copy(cp); cam.up.set(0, 1, 0); cam.lookAt(ct); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); world.lod(cp); if (st.wind) U.uWind.value.set(st.wind[0], st.wind[1]); renderer.info.reset(); world.shadows(renderer, cam); world.treesView(cam); props(); world.step(dt); world.reflectTick(renderer, cp); fx.step(dt, hAt, renderer.domElement.height * .5 / Math.tan(cam.fov * Math.PI / 360)); if (m === 'aim') marker(); renderer.render(scene, cam); perf(dt);
-  debugFrame(rawMs, renderer, { pr, where: st.mode === 'home' ? 'start screen' : `hole ${st.hole + 1} ${st.mode} shot ${st.strokes + (st.mode === 'aim' ? 1 : 0)}${st.lie ? ' ' + st.lie : ''}` });
+  cam.position.copy(cp); cam.up.set(0, 1, 0); cam.lookAt(ct); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); world.lod(cp); if (st.wind) U.uWind.value.set(st.wind[0], st.wind[1]); renderer.info.reset(); world.shadows(renderer, cam); world.treesView(cam); props(); world.step(dt); world.reflectTick(renderer, cp); fx.step(dt, hAt, renderer.domElement.height * .5 / Math.tan(cam.fov * Math.PI / 360)); if (m === 'aim') marker(); draw(m); perf(dt);
+  debugFrame(rawMs, renderer, { pr, q: post ? post.quality + ` (${post.mb().toFixed(0)} MB targets)` : 'direct', where: st.mode === 'home' ? 'start screen' : `hole ${st.hole + 1} ${st.mode} shot ${st.strokes + (st.mode === 'aim' ? 1 : 0)}${st.lie ? ' ' + st.lie : ''}` });
 }
 function ease(dt) { const k = 1 - Math.exp(-dt * camK); cp.lerp(wp, k); ct.lerp(wt, k); fov += (wf - fov) * k; const g = hAt(cp.x, cp.z) + .5; if (cp.y < g) cp.y = g; }
 function props() {
@@ -132,7 +133,16 @@ function props() {
 const pv = new T.Vector3(); let mk = '';
 function marker() { const p = pin(); pv.set(p[0], hAt(...p) + (toPin() < 25 ? .8 : 3.6), p[1]).project(cam); const e = $('mark'), vis = pv.z < 1 && Math.abs(pv.x) < .96 && st.club !== PUT; e.style.visibility = vis ? '' : 'hidden'; if (vis) { const w = innerWidth, h = innerHeight; e.style.transform = `translate(${(pv.x * .5 + .5) * w}px,${Math.max((-pv.y * .5 + .5) * h, 74)}px) translate(-50%,-100%)`; const s = Math.round(yd(toPin())) + ' yd'; if (s !== mk) e.textContent = mk = s; }
   const a = Math.atan2(st.wind[1], st.wind[0]) - st.aim; $('warr').style.transform = `rotate(${a}rad)`; $('wmph').textContent = Math.round(st.mph) + ' mph'; }
-let pa = 0, pn = 0; function perf(dt) { if (st.mode === 'load' || window.__noperf) return; pa += dt; pn++; if (pn === 90) { const a = pa / pn; pa = pn = 0; if (a > .026 && pr > 1) { pr = Math.max(1, pr - .35); size(); } } }
+// Close-ups (putting, the green camera, putt replays) blur what lies well behind the green; everything else is drawn sharp.
+function draw(m) {
+  if (!post) { renderer.render(scene, cam); return; }
+  const putt = (m === 'aim' || m === 'shot') && st.b && (st.club === PUT || dist(st.b, pin()) < 30), rp = m === 'replay' && st.last?.putt, green = m === 'shot' && fov < 36;
+  if (putt || rp || green) { const p = pin(), to = (x, z) => Math.hypot(x - cam.position.x, hAt(x, z) - cam.position.y, z - cam.position.z), b = st.ball ? st.ball.p : st.b ? [st.b[0], 0, st.b[1]] : null;
+    post.focus = Math.max(to(...p), b ? to(b[0], b[2]) : 0, 4); post.dof = .7; } else post.dof = 0;
+  post.render(scene, cam);
+}
+// Quality: start at High (glow and background blur); if frames run slow, drop to Balanced (smooth edges only), then lower the resolution.
+let pa = 0, pn = 0; function perf(dt) { if (st.mode === 'load' || window.__noperf) return; pa += dt; pn++; if (pn === 90) { const a = pa / pn; pa = pn = 0; if (a > .026) { if (post && post.quality === 'high') post.quality = 'balanced'; else if (pr > 1) { pr = Math.max(1, pr - .35); size(); } } } }
 
 // ---------- hitting
 function hit(d, ang, slow) {
@@ -247,10 +257,11 @@ function rebuild() { if (st.live) { try { sessionStorage.setItem('kev.resume', '
 // test helper: where a putt struck at distance d, turned da degrees from the aim, would finish (no random error)
 function trialPutt(d, da) { const y = hAt(...st.b), u = dir(st.aim + da * Math.PI / 180), v = Math.sqrt(2 * GREEN_DECEL * d) * (st.lie !== 'green' ? 1.25 : 1); const b = { p: [st.b[0], y + .02134, st.b[1]], v: [u[0] * v, 0, u[1] * v], w: 0, ax: [0, 0, 0], roll: true, t: 0 };
   for (let i = 0; i < 240 * 40; i++) { const r = step(b, [0, 0], pin(), null); if (r === 'holed') return 0; if (r === 'rest' || r === 'water' || r === 'ob') break; } return dist([b.p[0], b.p[2]], pin()); }
-window.__g = { trialPutt, setDay, hAt, grad, sd, get renderer() { return renderer; }, get H() { return H; }, get U() { return U; }, st, hit, start, startHole, address, cam, get world() { return world; }, CLUBS, finish, clear, card, setClub, showAim, cp, ct, wp, wt, frame, toPin, pin, loadSave, home };
+window.__g = { trialPutt, setDay, hAt, grad, sd, get renderer() { return renderer; }, get post() { return post; }, get H() { return H; }, get U() { return U; }, st, hit, start, startHole, address, cam, get world() { return world; }, CLUBS, finish, clear, card, setClub, showAim, cp, ct, wp, wt, frame, toPin, pin, loadSave, home };
 
 try {
-  renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
+  const usePost = postOK() && new URLSearchParams(location.search).get('post') !== '0';   // the finish pass draws its own smooth edges, so the canvas needs none
+  renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: !usePost, depth: !usePost, stencil: false, powerPreference: 'high-performance' }); if (usePost) post = makePost(renderer, OUT);
   renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = .72; renderer.info.autoReset = false;   // the debug counts cover the whole frame, shadow pass included   // linear light, film-style curve (Phase 3 item 2)
   world = await loadWorld(p => { $('load').querySelector('i').style.width = p * 100 + '%'; }, { softGreens: store(GREENS) === 'soft', light: store(LIGHT) }); ({ scene, U } = world); H = world.course.holes; build(); fx = makeFx(scene, OUT); world.bakeTrees(renderer); renderer.toneMappingExposure = LIGHTS[world.light()].exp; size(); addEventListener('resize', size);
   setDay(+(store(DAY) ?? 3)); initShell(renderer); home(); greensLabel(); pinsLabel(); lightLabel(); $('load').remove(); loop();

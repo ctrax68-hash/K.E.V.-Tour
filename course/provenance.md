@@ -40,7 +40,11 @@ Built by `pipeline/v2` (fetch, osm, lidar, bake). The frame is NAD83 / UTM 17N, 
 | Collar and second cut | Collar: the first 0.9 m outside each green (estimated width). Second cut: everything else off the fairway that is not woods | n/a | C | Collar putts and rolls like a slow fringe |
 | Scoreboards and the clubhouse oak | OSM nodes (9 boards with `board_type=sport`, the main leader board, and "The Tree") | OSM as of 2026 | B | Plain boards with no marks. The oak is drawn as hardwood trees; trees within 12 m of it are always kept |
 | Bridges (Hogan, Nelson, Sarazen and others) | OSM bridge ways | OSM as of 2026 | A | |
-| Clubhouse | OSM building outline, position and rotation | OSM as of 2026 | B | Stand-in shape, not a model of the building |
+| Clubhouse | OSM building outline, position and rotation | OSM as of 2026 | B | Stand-in shape, not a model of the building. Window and shutter counts, porch rail, chimneys and cupola windows are estimated. |
+| Bridge arches and stone edging | Spans and widths from the OSM bridge ways | OSM as of 2026 | C | Arch heights and shapes are estimated. Stone edging is drawn on water banks within about 25 m of the three bridges; its real extent is not known. |
+| Azalea beds | OSM and photo-traced azalea points, plus two drawn companions per bush; pine straw under each bed | n/a | C | Companion positions, bed size (crown radius x .55 + 1.4 m) and flower colours are estimated. |
+| Mowing pattern and cuts | Grain follows the line of play; approach cut 28 to 42 m short of the pin | n/a | C | Estimated. The real stripe direction changes day to day. |
+| Morning and late-Sunday light | Sun positions for Sunday 12 April 2026 at 8:45 and 18:30 EDT (NOAA formula) | n/a | A | Midday light keeps the earlier sun (40 degrees up). Clouds are drawn, not real weather. |
 
 ## Audit fails, with evidence
 

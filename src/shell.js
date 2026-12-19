@@ -64,7 +64,7 @@ function summary(renderer, full) {
     `fps ${a ? a.fps.toFixed(0) : '-'}  (10 s: ${b ? b.fps.toFixed(1) : '-'})`,
     `frame ms avg ${f(b?.avg)}  p95 ${f(b?.p95)}  worst ${f(b?.worst)}  >20ms ${b?.slow ?? '-'}/${b?.n ?? '-'}`,
     `draw calls ${r.calls ?? '-'}  triangles ${r.tris?.toLocaleString('en-US') ?? '-'}`,
-    `res scale ${c.pr?.toFixed(2) ?? '-'}  canvas ${cv.width}x${cv.height}  css ${innerWidth}x${innerHeight}`,
+    `quality ${c.q ?? '-'}  res scale ${c.pr?.toFixed(2) ?? '-'}  canvas ${cv.width}x${cv.height}  css ${innerWidth}x${innerHeight}`,
     `${c.where || ''}`,
     `${buildText}`,
   ];
