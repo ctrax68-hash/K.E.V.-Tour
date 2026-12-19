@@ -68,7 +68,9 @@ const vec3 AMB=vec3(.21,.26,.36), SUNL=vec3(1.46,1.42,1.26); const float PRE=1.7
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}
 vec3 fogged(vec3 c,float d,vec3 v){float f=1.-exp(-pow(d*.00115,1.35)); float s=pow(max(dot(v,uSun),0.),6.); return mix(c,uFog+vec3(.10,.05,.0)*s,f*.78);}
 float liveSh(vec3 p,float b,out float w){ w=0.; if(uShP.x<.5) return 0.; vec3 s=(uShM*vec4(p,1.)).xyz*.5+.5; vec2 e=min(s.xy,1.-s.xy); w=smoothstep(0.,.1,min(e.x,e.y))*step(s.z,1.); if(w<=0.) return 0.;
- float z=s.z-b,o=0.; for(int i=-1;i<2;i++) for(int j=-1;j<2;j++) o+=step(texture2D(tSh,s.xy+vec2(i,j)*uShP.y).r,z); return o/9.; }`;
+ // 3 x 3 texel box, weighted between texels so the edge is smooth even close up (16 taps)
+ float z=s.z-b,o=0.,t=uShP.y; vec2 tc=s.xy/t-.5,f=fract(tc),bs=(floor(tc)+.5)*t;
+ for(int i=-1;i<3;i++){ float wx=i==-1?1.-f.x:i==2?f.x:1.; for(int j=-1;j<3;j++){ float wy=j==-1?1.-f.y:j==2?f.y:1.; o+=wx*wy*step(texture2D(tSh,bs+vec2(i,j)*t).r,z); } } return o/9.; }`;
 export const OUT = `
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -76,7 +78,7 @@ export const OUT = `
 
 const groundVS = `varying vec3 vP; void main(){vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
 const groundFS = `precision highp float; varying vec3 vP; ${FOG}
-uniform sampler2D tA,tB,tS,tN,tR; uniform samplerCube tC; uniform float uCube,uGrid,uPR; uniform vec4 uAim,uBall; uniform vec3 uPin;
+uniform sampler2D tA,tB,tS,tN,tR; uniform samplerCube tC; uniform float uCube,uGrid,uPR,uHn; uniform vec4 uAim,uBall; uniform vec3 uPin; uniform vec2 uHp[6]; uniform vec4 uRing; uniform vec2 uBr[3];
 const float H=704.;
 float dec(float v){return (v*255.-127.5)/127.5*8.;}
 void main(){
@@ -90,15 +92,37 @@ void main(){
  #define E(s) smoothstep(-.06-fwidth(s),.06+fwidth(s),s)
  float kF=E(fair),kG=E(gre),kB=E(bun),kW=E(wat),kP=smoothstep(-.5,2.2,wood);
  float big=(n2.g-.5)+(n3.g-.5)*.6;
- vec3 rough=vec3(.235,.405,.125)*(1.+big*.30+(n0.r-.5)*.75*near+(n1.r-.5)*.34*mid);
- vec3 fw=vec3(.315,.515,.165)*(1.+big*.18+(n0.r-.5)*.34*near+(n1.r-.5)*.12*mid);
- vec3 gr=vec3(.395,.605,.235)*(1.+big*.08+(n0.r-.5)*.12*near);
+ // rough clumps, a second cut round the fairway, the fairway, a tighter approach and collar cut, the green
+ vec3 rough=vec3(.215,.385,.118)*(1.+big*.32+(n0.r-.5)*.85*near+(n1.r-.5)*.38*mid+(n0.g-.5)*.3*near);
+ vec3 cut2=vec3(.27,.46,.145)*(1.+big*.22+(n0.r-.5)*.55*near+(n1.r-.5)*.2*mid);
+ vec3 fw=vec3(.315,.515,.165)*(1.+big*.18+(n0.r-.5)*.30*near+(n1.r-.5)*.12*mid);
+ vec3 gr=vec3(.395,.605,.235)*(1.+big*.08+(n0.r-.5)*.10*near);
+ // mowing: fairways are mown from the green toward the tee, so the grain leans toward the tee. Looking against it (from the
+ // tee) the grass reads darker, with it lighter. Each pass of the mower differs a little. Shown along the hole being played.
+ vec2 md=vec2(1.,0.); float mdd=1e9; for(int i=0;i<5;i++){ if(float(i)>=uHn-1.) break; vec2 a=uHp[i],ab=uHp[i+1]-a; float t=clamp(dot(vP.xz-a,ab)/dot(ab,ab),0.,1.); float d=length(vP.xz-a-ab*t); if(d<mdd){mdd=d; md=normalize(ab);} }
+ float mw=smoothstep(90.,50.,mdd), pass=dot(vP.xz,vec2(-md.y,md.x))/4.4, pid=floor(pass), pe=abs(fract(pass)-.5);
+ float sheen=dot(normalize(V.xz+1e-5),-md), pv=fract(sin(pid*91.7)*437.6)-.5;
+ fw*=1.+mw*(.2*sheen+.05*pv+.03*smoothstep(.47,.5,pe)*near);
+ float app=smoothstep(42.,28.,length(vP.xz-uPin.xz)); fw=mix(fw,vec3(.335,.545,.175)*(1.+big*.1+(n0.r-.5)*.16*near)*(1.+mw*.09*sheen),app);
+ vec3 col=vec3(.36,.565,.20)*(1.+big*.1+(n0.r-.5)*.14*near);
  vec3 straw=mix(vec3(.50,.335,.205),vec3(.345,.215,.13),n1.b)*(1.+(n0.b-.5)*.9*near+big*.3);
- vec3 c=mix(rough,straw,kP*(1.-kF)); c=mix(c,fw,kF);
- c*=1.-.16*(smoothstep(-1.3,-.1,gre)*(1.-kG)); c=mix(c,gr,kG);
+ float k2=smoothstep(-2.6,-2.1,fair+wob*.3)*(1.-kF);
+ vec3 c=mix(rough,straw,kP*(1.-kF)); c=mix(c,cut2,k2*(1.-kP)); c=mix(c,fw,kF);
+ float kC=smoothstep(-1.05,-.8,gre)*(1.-kG); c=mix(c,col,kC); c*=1.-.07*smoothstep(-.2,-.02,gre)*(1.-kG); c=mix(c,gr,kG);
  // bunker: lip then sand
- float lip=smoothstep(-.85,-.1,bun)*(1.-kB); c=mix(c,c*.62+vec3(.02,.03,0.),lip*.75);
- vec3 sand=vec3(.80,.785,.74)*(1.+(n0.r-.5)*.09*near+(n1.g-.5)*.05); sand*=1.+.035*sin((vP.x*.8+vP.z*.6)*18.+n1.r*6.)*near;
+ // bunkers: turf rolls over the lip, then a short sand face, then bright white sand raked in furrows
+ float lip=smoothstep(-.85,-.1,bun)*(1.-kB); c=mix(c,c*.6+vec3(.015,.025,0.),lip*.8);
+ vec3 sand=vec3(.92,.905,.87)*(1.+(n0.r-.5)*.07*near+(n1.g-.5)*.04);
+ if(kB>.001){
+  float e=1./2048.; vec2 gb=vec2(dec(texture2D(tA,uv+vec2(e,0.)).b)-dec(texture2D(tA,uv-vec2(e,0.)).b),dec(texture2D(tA,uv+vec2(0.,e)).b)-dec(texture2D(tA,uv-vec2(0.,e)).b));
+  vec2 out_=-normalize(gb+1e-5); float face=smoothstep(.55,.05,bun);
+  sand=mix(sand,vec3(.74,.69,.60)*(1.+(n0.r-.5)*.15*near),face*.55);
+  // the lip shades the sand below it on the side away from the sun (lip about 0.4 m high, sun 40 degrees up)
+  float ls=smoothstep(.55*max(dot(out_,normalize(uSun.xz)),0.)+.02,0.,bun-.03)*step(0.,dot(out_,uSun.xz)); sand*=1.-.45*ls;
+  // rake lines: furrows about 14 cm apart, their direction wandering from bunker to bunker, lit across by the sun
+  float ra=(n2.g+n3.g)*3.2; vec2 rd=vec2(cos(ra),sin(ra)); float ph=dot(vP.xz,rd)*44.9+(n1.r-.5)*3.;
+  float rk=near*smoothstep(.15,.9,bun); sand*=1.+rk*(.09*cos(ph)*dot(vec2(-rd.y,rd.x),normalize(uSun.xz))+.03*sin(ph));
+ }
  c=mix(c,sand,kB); c=lin(c);
  float dif=max(dot(N,uSun),0.), rel=mix(1.,dif/uSun.y,.95);
  // tree shadow: live near the player, baked further out; woods darken from their distance inside the tree line
@@ -107,12 +131,19 @@ void main(){
  c*=AMB*(.72+.28*N.y)*(1.-ao*.5)+SUNL*rel*sv;
  // sheen when looking toward the light
  float bl=pow(max(dot(V,uSun*vec3(1,0,1)),0.),2.); c+=vec3(.012,.018,.002)*bl*sv*(1.-kB)*(1.-kW)*(kF*.6+kG);
+ // banks: damp, darker grass running down to a muddy edge; dressed stone near the three bridges (extent estimated)
+ float bank=smoothstep(-1.8,-.2,wat)*(1.-kW); c*=1.-.28*bank; c=mix(c,lin(vec3(.30,.25,.17))*(1.+(n0.r-.5)*.3*near),smoothstep(-.5,-.05,wat)*(1.-kW)*.7);
+ float nb=1e9; for(int i=0;i<3;i++) nb=min(nb,length(vP.xz-uBr[i])); float stn=smoothstep(32.,22.,nb)*smoothstep(-.55,-.4,wat)*smoothstep(.25,.1,wat);
+ if(stn>.001){ vec2 bq=vP.xz*vec2(2.6,4.2); bq.x+=floor(bq.y)*.5; vec2 bf=abs(fract(bq)-.5); float mort=smoothstep(.40,.47,max(bf.x,bf.y)); vec3 sc=lin(vec3(.58,.55,.49)*(.85+.3*fract(sin(dot(floor(bq),vec2(7.1,3.7)))*91.3)))*(1.-.45*mort);
+  c=mix(c,sc*(AMB+SUNL*rel*sv),stn); }
  if(kW>.001){
   vec2 q=vP.xz; float t=uTime; vec2 r=(texture2D(tR,q*.07+vec2(t*.010,t*.006)).rg+texture2D(tR,q*.19-vec2(t*.014,t*.009)).rg-1.)*.11*smoothstep(0.,1.5,wat);
-  r*=mix(.8,.12,smoothstep(15.,170.,dist)); vec3 wn=normalize(vec3(r.x,1.,r.y)); float nv=max(dot(-V,wn),0.02); vec3 R=reflect(V,wn); R.y=abs(R.y);
+  r*=mix(.8,.12,smoothstep(15.,170.,dist));
+  // rings spreading from where a ball went in
+  if(uRing.w>0.){ vec2 rv=q-uRing.xy; float rr=length(rv),ra=uRing.z*1.3; float wv=sin((rr-ra)*18.)*smoothstep(.9,0.,abs(rr-ra*.8)-ra*.25)*exp(-uRing.z*.9)*uRing.w; r+=rv/max(rr,.01)*wv*.35; } vec3 wn=normalize(vec3(r.x,1.,r.y)); float nv=max(dot(-V,wn),0.02); vec3 R=reflect(V,wn); R.y=abs(R.y);
   vec3 sky=PRE*lin(mix(vec3(.80,.88,.95),vec3(.36,.58,.85),smoothstep(0.,.7,R.y))); float tr=smoothstep(.20,.46,R.y+(n2.r-.5)*.16);
   vec3 re=mix(PRE*lin(vec3(.10,.16,.07)),sky,tr); if(uCube>.5) re=textureCube(tC,vec3(R.x,R.y+.015,R.z)).rgb;
-  float F=.06+.94*pow(1.-nv,4.); vec3 deep=PRE*lin(mix(vec3(.16,.20,.12),vec3(.055,.105,.10),smoothstep(0.,2.5,wat)));
+  float F=.06+.94*pow(1.-nv,4.); vec3 deep=PRE*lin(mix(mix(vec3(.30,.27,.17),vec3(.16,.20,.12),smoothstep(0.,.9,wat)),vec3(.04,.085,.085),smoothstep(.9,4.,wat)));
   vec3 w=mix(deep,re,clamp(F+.12,0.,1.)); w+=SUNL*pow(max(dot(R,uSun),0.),260.)*4.*sv; w*=1.-.4*shade;
   w=mix(PRE*lin(vec3(.20,.17,.11)),w,smoothstep(0.,.45,wat)); c=mix(c,w,kW);
  }
@@ -191,11 +222,11 @@ export async function loadWorld(onProgress, opts = {}) {
   const black = new T.CubeTexture(Array(6).fill(0).map(() => { const c = document.createElement('canvas'); c.width = c.height = 1; return c; })); black.needsUpdate = true;
   const tR = noiseTex();
   const com = { uFog: { value: new T.Color().setRGB(.66, .77, .88, T.SRGBColorSpace).multiplyScalar(1.45) }, uSun: { value: sun }, uTime: { value: 0 }, uWind: { value: new T.Vector2() }, tSh: { value: null }, uShM: { value: new T.Matrix4() }, uShP: { value: new T.Vector4() } };
-  const U = { ...com, tA: { value: dtex(a, 8) }, tB: { value: dtex(b, 8) }, tS: { value: tex(s, { aniso: 8 }) }, tN: { value: tN }, tR: { value: tR }, tC: { value: black }, uCube: { value: 0 }, uGrid: { value: 0 }, uPR: { value: 1 }, uAim: { value: new T.Vector4(0, 0, 1, 0) }, uBall: { value: new T.Vector4(0, 0, 0, 0) }, uPin: { value: new T.Vector3(0, 0, 0) } };
+  const U = { ...com, tA: { value: dtex(a, 8) }, tB: { value: dtex(b, 8) }, tS: { value: tex(s, { aniso: 8 }) }, tN: { value: tN }, tR: { value: tR }, tC: { value: black }, uHp: { value: Array.from({ length: 6 }, () => new T.Vector2()) }, uHn: { value: 0 }, uRing: { value: new T.Vector4() }, uBr: { value: [0, 1, 2].map(i => new T.Vector2(...(course.bridges[i] ? [course.bridges[i].x, course.bridges[i].z] : [9e3, 9e3]))) }, uCube: { value: 0 }, uGrid: { value: 0 }, uPR: { value: 1 }, uAim: { value: new T.Vector4(0, 0, 1, 0) }, uBall: { value: new T.Vector4(0, 0, 0, 0) }, uPin: { value: new T.Vector3(0, 0, 0) } };
   const scene = new T.Scene(), ground = new T.ShaderMaterial({ vertexShader: groundVS, fragmentShader: groundFS, uniforms: U });
 
-  // terrain chunks with 4 levels of detail and skirts
-  const K = 64, side = K + 1, idx = [1, 2, 4, 8].map(st => {
+  // terrain: 8 x 8 chunks of 176 m with 4 levels of detail and skirts (bigger chunks keep the draw calls down)
+  const K = 128, side = K + 1, idx = [1, 2, 4, 8].map(st => {
     const I = [], at = (i, j) => j * side + i; for (let j = 0; j < K; j += st) for (let i = 0; i < K; i += st) { const a = at(i, j), b = at(i + st, j), c = at(i, j + st), d = at(i + st, j + st); I.push(a, c, b, b, c, d); }
     const sk = side * side, edge = (f, o, flip) => { for (let i = 0; i < K; i += st) { const a = f(i), b = f(i + st), A = sk + o * side + i, B = sk + o * side + i + st; flip ? I.push(a, b, A, b, B, A) : I.push(a, A, b, b, A, B); } };
     edge(i => at(i, 0), 0, true); edge(i => at(i, K), 1, false); edge(i => at(0, i), 2, false); edge(i => at(K, i), 3, true); return new T.BufferAttribute(new Uint16Array(I), 1);
@@ -208,7 +239,7 @@ export async function loadWorld(onProgress, opts = {}) {
     for (let i = 0; i <= K; i++) { const o = side * side; put(o + i, i, 0, 2.5); put(o + side + i, i, K, 2.5); put(o + side * 2 + i, 0, i, 2.5); put(o + side * 3 + i, K, i, 2.5); }
     const cx = (ci + .5) * K * C - W.half, cz = (cj + .5) * K * C - W.half; c.c.set(cx, (lo + hi2) / 2, cz); for (const g of c.gs) g.boundingSphere.set(c.c, K * C * .72 + (hi2 - lo)); c.at.needsUpdate = true;
   }
-  for (let cj = 0; cj < 16; cj++) for (let ci = 0; ci < 16; ci++) {
+  for (let cj = 0; cj < N / K; cj++) for (let ci = 0; ci < N / K; ci++) {
     const P = new Float32Array((side * side + side * 4) * 3), at = new T.BufferAttribute(P, 3);
     const gs = idx.map(ix => { const g = new T.BufferGeometry(); g.setAttribute('position', at); g.setIndex(ix); g.boundingSphere = new T.Sphere(); return g; });
     const m = new T.Mesh(gs[0], ground); m.matrixAutoUpdate = false; terrain.add(m); const c = { m, gs, at, P, ci, cj, c: new T.Vector3() }; fill(c); chunks.push(c);
@@ -265,18 +296,18 @@ export async function loadWorld(onProgress, opts = {}) {
     for (const [m, list] of by) { const o = new T.Mesh(mergeGeometries(list), m); o.layers.enable(2); scene.add(o); } }   // layer 2: casts live shadows
 
   // grass blades around the player
-  const BN = 9000, bg = new T.InstancedBufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, 0, 1, 0]), 3)); const bP = new T.InstancedBufferAttribute(new Float32Array(BN * 4), 4), bC = new T.InstancedBufferAttribute(new Float32Array(BN * 3), 3); bg.setAttribute('iP', bP); bg.setAttribute('iC', bC); const bS = new T.InstancedBufferAttribute(new Float32Array(BN), 1); bg.setAttribute('iS', bS);
-  const bm = new T.Mesh(bg, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: com, vertexShader: `attribute vec4 iP; attribute vec3 iC; attribute float iS; uniform float uTime; varying vec3 vC,vP; varying float vS; void main(){ float r=fract(sin(dot(iP.xz,vec2(12.9,78.2)))*43758.5); float a=r*6.28; vec2 d=vec2(cos(a),sin(a)); vec3 p=iP.xyz; p.xz+=d*position.x*iP.w*.16; p.y+=position.y*iP.w; p.xz+=vec2(-d.y,d.x)*position.y*iP.w*(.35+.12*sin(uTime*2.+iP.x)); vC=iC*(.72+.5*position.y); vP=p; vS=iS; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, fragmentShader: `precision highp float; varying vec3 vC,vP; varying float vS; ${FOG}
+  const BN = 16000, bg = new T.InstancedBufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, 0, 1, 0]), 3)); const bP = new T.InstancedBufferAttribute(new Float32Array(BN * 4), 4), bC = new T.InstancedBufferAttribute(new Float32Array(BN * 3), 3); bg.setAttribute('iP', bP); bg.setAttribute('iC', bC); const bS = new T.InstancedBufferAttribute(new Float32Array(BN), 1); bg.setAttribute('iS', bS);
+  const bm = new T.Mesh(bg, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: com, vertexShader: `attribute vec4 iP; attribute vec3 iC; attribute float iS; uniform float uTime; varying vec3 vC,vP; varying float vS; void main(){ float r=fract(sin(dot(iP.xz,vec2(12.9,78.2)))*43758.5); float a=r*6.28; vec2 d=vec2(cos(a),sin(a)); vec3 p=iP.xyz; p.xz+=d*position.x*iP.w*.10; p.y+=position.y*iP.w; p.xz+=vec2(-d.y,d.x)*position.y*iP.w*(.35+.12*sin(uTime*2.+iP.x)); vC=iC*(.72+.5*position.y); vP=p; vS=iS; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, fragmentShader: `precision highp float; varying vec3 vC,vP; varying float vS; ${FOG}
 void main(){ float lw,ls=liveSh(vP,.12*uShP.z,lw); float s=mix(vS,ls,lw); gl_FragColor=vec4(lin(vC)*(AMB+SUNL*(1.-s*.92)),1.);${OUT}}` })); bm.frustumCulled = false; scene.add(bm);
   const ps = pixels(s); const shadeAt = (x, z) => ps[(clamp(((z + W.half) / Q) | 0, 0, M - 1) * M + clamp(((x + W.half) / Q) | 0, 0, M - 1)) * 4] / 255;
   function grass(x, z) {
-    let n = 0; for (let i = 0; i < BN; i++) { const a = Math.random() * 6.283, r = .06 + 8 * Math.pow(Math.random(), .75), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, l = lie(px, pz); const len = { rough: .062, fairway: .020, straw: .05 }[l]; if (!len || (r < .2 && l !== 'rough')) continue;
-      const k = .8 + Math.random() * .45, c = l === 'fairway' ? [.36, .58, .19] : l === 'rough' ? [.28, .47, .145] : [.56, .37, .21]; bP.setXYZW(n, px, hAt(px, pz), pz, len * (.6 + Math.random() * .8)); bC.setXYZ(n, c[0] * k, c[1] * k, c[2] * k); bS.setX(n, shadeAt(px, pz)); n++; }
+    let n = 0; for (let i = 0; i < BN; i++) { const a = Math.random() * 6.283, r = .05 + 7.5 * Math.pow(Math.random(), 1.15), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, l = lie(px, pz); const len = { rough: .062, fairway: .018, straw: .05, collar: .011 }[l]; if (!len || (r < .2 && l !== 'rough')) continue;
+      const k = .8 + Math.random() * .45, c = l === 'fairway' ? [.36, .58, .19] : l === 'collar' ? [.40, .62, .22] : l === 'rough' ? [.27, .46, .14] : [.56, .37, .21]; bP.setXYZW(n, px, hAt(px, pz), pz, len * (.6 + Math.random() * .8)); bC.setXYZ(n, c[0] * k, c[1] * k, c[2] * k); bS.setX(n, shadeAt(px, pz)); n++; }
     bP.needsUpdate = bC.needsUpdate = bS.needsUpdate = true; bg.instanceCount = n;
   }
-  function lod(cam) { for (const c of chunks) { const d = Math.hypot(c.c.x - cam.x, c.c.z - cam.z); const g = c.gs[d < 130 ? 0 : d < 260 ? 1 : d < 520 ? 2 : 3]; if (c.m.geometry !== g) c.m.geometry = g; } }
+  function lod(cam) { for (const c of chunks) { const d = Math.hypot(c.c.x - cam.x, c.c.z - cam.z); const g = c.gs[d < 210 ? 0 : d < 420 ? 1 : d < 700 ? 2 : 3]; if (c.m.geometry !== g) c.m.geometry = g; } }
   // one reflection capture per hole, taken just above the water
-  const crt = new T.WebGLCubeRenderTarget(256, { generateMipmaps: false, colorSpace: T.SRGBColorSpace }), cc = new T.CubeCamera(.5, 2500, crt);
+  const crt = new T.WebGLCubeRenderTarget(256, { generateMipmaps: false, colorSpace: T.SRGBColorSpace }), cc = new T.CubeCamera(.5, 900, crt);
   function reflect(renderer, x, z) { U.uCube.value = 0; U.tC.value = black; U.uShP.value.x = 0; const g = bm.visible; bm.visible = false; cc.position.set(x, hAt(x, z) + .6, z); lod(cc.position); F.view(cc.position, true); cc.update(renderer, scene); bm.visible = g; U.tC.value = crt.texture; U.uCube.value = 1; }
 
   // live shadows: each frame the trees, buildings and flagstick near the player are drawn from the sun into a depth map
@@ -294,5 +325,18 @@ void main(){ float lw,ls=liveSh(vP,.12*uShP.z,lw); float s=mix(vS,ls,lw); gl_Fra
     const was = renderer.getRenderTarget(); renderer.setRenderTarget(shRT); renderer.clear(); renderer.render(scene, shCam); renderer.setRenderTarget(was); F.shadow(false);
     U.tSh.value = shRT.depthTexture; U.uShP.value.x = 1;
   }
-  return { scene, U, course, sun, shadows, shadowMap: shRT, setGreens, softGreens: () => soft, sortTrees, treesView: F.view, bakeTrees: F.bake, treeDebug: F.debug, treeTris: F.tris, nearTrees, grass, lod, reflect, noReflect: () => { U.uCube.value = 0; U.tC.value = black; }, shadeAt };
+  // the hole being played: its line orients the mowing grain
+  function setHole(p) { p.slice(0, 6).forEach((q, i) => U.uHp.value[i].set(q[0], q[1])); U.uHn.value = Math.min(6, p.length); }
+  // the water reflection stays live: one side of the capture is redrawn each frame (not the downward one) while the camera
+  // is within 380 m, so clouds, wind in the trees and the flag move in it. Never sampled while being drawn into.
+  let face = 0, ringT = -1;
+  function reflectTick(renderer, at) {
+    if (!U.uCube.value || at.distanceTo(cc.position) > 380) return; if (face === 3) face = 4;
+    const g = bm.visible; bm.visible = false; U.tC.value = black; U.uCube.value = 0; const was = renderer.getRenderTarget();
+    for (const c of chunks) c.m.visible = Math.hypot(c.c.x - cc.position.x, c.c.z - cc.position.z) < 300;   // near ground only: keeps the draw calls down
+    renderer.setRenderTarget(crt, face); renderer.render(scene, cc.children[face]); renderer.setRenderTarget(was); for (const c of chunks) c.m.visible = true; U.tC.value = crt.texture; U.uCube.value = 1; bm.visible = g; face = (face + 1) % 6;
+  }
+  function ring(x, z) { U.uRing.value.set(x, z, 0, 1); ringT = 0; }
+  function step(dt) { if (ringT >= 0) { ringT += dt; U.uRing.value.z = ringT; if (ringT > 4) { ringT = -1; U.uRing.value.w = 0; } } }
+  return { scene, U, course, sun, shadows, setHole, reflectTick, ring, step, shadowMap: shRT, setGreens, softGreens: () => soft, sortTrees, treesView: F.view, bakeTrees: F.bake, treeDebug: F.debug, treeTris: F.tris, nearTrees, grass, lod, reflect, noReflect: () => { U.uCube.value = 0; U.tC.value = black; }, shadeAt };
 }

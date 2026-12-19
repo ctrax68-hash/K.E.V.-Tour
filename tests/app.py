@@ -73,6 +73,14 @@ with sync_playwright() as p:
     pg = kill(pg); cont(pg); settle(pg, 8); assert pg.evaluate(P) == thu and pg.evaluate('__g.st.hole') == 2, 'a version 2 save plays Thursday pins'
     pg.context.close()
 
+    # graphics: drawn frames on holes with water, sand and live shadows raise no WebGL error (some only show in the GL error state)
+    pg = page(b)
+    for h in (6, 12, 16):
+        tee(pg, h); settle(pg); pg.evaluate("__g.renderer.getContext().getError()")
+        if h == 16: pg.evaluate("(()=>{const w=__g.world.course.reflect[15];__g.world.ring(w[0],w[1]);})()")
+        e = pg.evaluate("(()=>{const gl=__g.renderer.getContext();let e=0;for(let i=0;i<8;i++){__g.frame(1/30);e=e||gl.getError();}return e})()"); assert e == 0, f'WebGL error {e} on hole {h}'
+    pg.context.close()
+
     # landscape panel only where landscape is short
     pg = page(b, 844, 390); assert pg.is_visible('#turn'); pg.context.close()
     pg = page(b, 390, 844); assert not pg.is_visible('#turn'); assert not pg.is_visible('#dbg'); pg.context.close()

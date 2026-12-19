@@ -4,7 +4,8 @@ import '@fontsource/barlow-condensed/latin-500.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import { initShell, keepAwake, debugFrame } from './shell.js';
-import { loadWorld, hAt, grad, lie, sd } from './world.js';
+import { loadWorld, hAt, grad, lie, sd, OUT } from './world.js';
+import { makeFx } from './fx.js';
 import { CLUBS, YARD, GREEN_DECEL, launch, shotOf, speedFor, predict, step, dropSpot } from './physics.js';
 const $ = i => document.getElementById(i), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, yd = m => m / YARD, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const PUT = CLUBS.length - 1, AC = window.AudioContext || window.webkitAudioContext;
@@ -21,7 +22,7 @@ const snd = { ctx: null, on() { if (!this.ctx && AC) { try { this.ctx = new AC()
   birds() { const go = () => { const c = this.ctx; if (c.state === 'running' && !document.hidden) { const t = c.currentTime + .02, k = Math.random(), g = .018 + Math.random() * .03; if (k < .45) { const n = 3 + (Math.random() * 4 | 0), f = 3000 + Math.random() * 1400; for (let i = 0; i < n; i++) this.tone(t + i * .17, f * 1.15, f * .8, .13, g); } else if (k < .75) { const f = 2300 + Math.random() * 600; this.tone(t, f, f * 1.5, .22, g); this.tone(t + .3, f * 1.5, f * .9, .3, g); } else for (let i = 0; i < 9; i++) this.tone(t + i * .07, 4200, 3700, .05, g * .7); } setTimeout(go, 900 + Math.random() * 3800); }; go(); } };
 
 // ---------- boot
-let world, scene, U, H, renderer, cam = new T.PerspectiveCamera(52, 1, .08, 5200), ball, flag, pole, tracer, tees;
+let world, scene, U, H, renderer, fx, cam = new T.PerspectiveCamera(52, 1, .08, 5200), ball, flag, pole, tracer, tees;
 const st = { mode: 'load', hole: 0, strokes: 0, scores: Array(18).fill(null), list: [...Array(18).keys()], b: [0, 0], aim: 0, club: 0, wind: [0, 0], grid: true, look: false };
 const cp = new T.Vector3(), ct = new T.Vector3(), wp = new T.Vector3(), wt = new T.Vector3(); let fov = 52, wf = 52, camK = 6, speed = 1;
 // The round is saved after every shot. Version 2 adds the exact lie; version 1 (hole only) still loads.
@@ -62,7 +63,7 @@ function home() {
 }
 const norm = (a, b) => { const d = dist(a, b) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
 function place(i) {
-  const h = H[i], p = h.p.at(-1); U.uPin.value.set(p[0], hAt(...p), p[1]); pole.position.set(p[0], hAt(...p), p[1]); const d = norm(h.p[0], h.p[1]); tees.forEach((m, k) => { const q = k ? 1.25 : -1.25, x = h.p[0][0] - d[1] * q + d[0] * 1.2, z = h.p[0][1] + d[0] * q + d[1] * 1.2; m.position.set(x, hAt(x, z) + .07, z); });
+  const h = H[i], p = h.p.at(-1); world.setHole(h.p); U.uPin.value.set(p[0], hAt(...p), p[1]); pole.position.set(p[0], hAt(...p), p[1]); const d = norm(h.p[0], h.p[1]); tees.forEach((m, k) => { const q = k ? 1.25 : -1.25, x = h.p[0][0] - d[1] * q + d[0] * 1.2, z = h.p[0][1] + d[0] * q + d[1] * 1.2; m.position.set(x, hAt(x, z) + .07, z); });
   world.sortTrees(h.p[0][0], h.p[0][1]); const wat = world.course.reflect[i]; wat ? world.reflect(renderer, ...wat) : world.noReflect(); tracer.pts = []; trace(); U.uAim.value.w = 0; U.uBall.value.w = 0; ball.visible = false; U.uGrid.value = 0;
 }
 function start(list, hole, scores, shot) { if (!scores) setDay(+(store(DAY) ?? 3)); snd.on(); st.list = list; st.scores = scores || Array(18).fill(null); st.live = true; keepAwake(true); $('home').hidden = true; startHole(hole ?? list[0], shot); }
@@ -119,7 +120,7 @@ function frame(dt) {
   else if (m === 'fly') { st.ft += dt / st.fd; if (st.ft >= 1) address(); else { const e = st.ft * st.ft * (3 - 2 * st.ft), p = st.curve.getPointAt(e); cp.copy(p); cp.y = Math.max(cp.y, hAt(cp.x, cp.z) + 1.9); const a = H[st.hole].p, k = clamp(e * 1.25 - .1, 0, 1); ct.copy(st.g3); if (a.length > 2) { const q = a[a.length - 2]; ct.lerp(new T.Vector3(q[0], hAt(...q) + 4, q[1]), Math.sin(k * Math.PI * .5) * (e > .35 ? clamp((e - .35) * 2.4, 0, 1) : 0)); } fov = 54; } }
   else if (m === 'aim') { pose(); ease(dt); const g = st.grid && !$('gridb').hidden ? 1 : 0; U.uGrid.value += (g - U.uGrid.value) * Math.min(1, dt * 5); }
   else if (m === 'shot') shotFrame(dt); else if (m === 'done') ease(dt);
-  cam.position.copy(cp); cam.up.set(0, 1, 0); cam.lookAt(ct); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); world.lod(cp); if (st.wind) U.uWind.value.set(st.wind[0], st.wind[1]); renderer.info.reset(); world.shadows(renderer, cam); world.treesView(cam); props(); if (m === 'aim') marker(); renderer.render(scene, cam); perf(dt);
+  cam.position.copy(cp); cam.up.set(0, 1, 0); cam.lookAt(ct); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); world.lod(cp); if (st.wind) U.uWind.value.set(st.wind[0], st.wind[1]); renderer.info.reset(); world.shadows(renderer, cam); world.treesView(cam); props(); world.step(dt); world.reflectTick(renderer, cp); fx.step(dt, hAt, renderer.domElement.height * .5 / Math.tan(cam.fov * Math.PI / 360)); if (m === 'aim') marker(); renderer.render(scene, cam); perf(dt);
   debugFrame(rawMs, renderer, { pr, where: st.mode === 'home' ? 'start screen' : `hole ${st.hole + 1} ${st.mode} shot ${st.strokes + (st.mode === 'aim' ? 1 : 0)}${st.lie ? ' ' + st.lie : ''}` });
 }
 function ease(dt) { const k = 1 - Math.exp(-dt * camK); cp.lerp(wp, k); ct.lerp(wt, k); fov += (wf - fov) * k; const g = hAt(cp.x, cp.z) + .5; if (cp.y < g) cp.y = g; }
@@ -140,7 +141,7 @@ function hit(d, ang, slow) {
   if (putt) { const a = st.aim + (clamp(e, -30, 30) * .055 + n() * .12) * Math.PI / 180, v = Math.sqrt(2 * GREEN_DECEL * d * (1 + n() * .015)), u = dir(a); st.ball = { p: [st.b[0], y + .02134, st.b[1]], v: [u[0] * v, 0, u[1] * v], w: 0, ax: [0, 0, 0], roll: true, t: 0 }; if (L !== 'green') st.ball.v = st.ball.v.map(q => q * 1.25); snd.play('putt', clamp(v / 4, .4, 1)); }
   else {
     const over = Math.max(0, d / (c.carry * lieF[L]) - 1), wild = { tee: 1, fairway: 1, rough: 1.7, straw: 1.8, bunker: 1.6, green: 1, collar: 1 }[L] || 1; e2 = clamp(e, -40, 40) * (1 + over * 5); d *= 1 + n() * .012 * wild; if (slow) d *= .93; const s = speedFor(c, d / lieF[L] * (L === 'rough' ? 1 + n() * .05 : 1)) * Math.sqrt(lieF[L]) ** .0, q = shotOf(c, s); const fl = { rough: .55, straw: .7, bunker: .8 }[L] || 1;
-    const real = speedFor(c, d / lieF[L]) ; q[0] = c.v * real * (lieF[L] < 1 ? lossy(c, d, L) : 1); q[2] *= fl; if (L === 'bunker' && st.club >= 9) q[1] += 5; const a = st.aim + (e2 * .16 + n() * .45 * wild * (1 + over * 4)) * Math.PI / 180; st.ball = launch([st.b[0], y + .0214 + (st.tee && st.club < 3 ? .03 : 0), st.b[1]], dir(a), ...q, clamp(e2 * 1.05, -34, 34) + n() * 1.2 * wild); st.ball.stick = true; snd.play(L === 'bunker' ? 'sand' : 'hit', clamp(.45 + s * .6, .4, 1));
+    const real = speedFor(c, d / lieF[L]) ; q[0] = c.v * real * (lieF[L] < 1 ? lossy(c, d, L) : 1); q[2] *= fl; if (L === 'bunker' && st.club >= 9) q[1] += 5; const a = st.aim + (e2 * .16 + n() * .45 * wild * (1 + over * 4)) * Math.PI / 180; st.ball = launch([st.b[0], y + .0214 + (st.tee && st.club < 3 ? .03 : 0), st.b[1]], dir(a), ...q, clamp(e2 * 1.05, -34, 34) + n() * 1.2 * wild); st.ball.stick = true; snd.play(L === 'bunker' ? 'sand' : 'hit', clamp(.45 + s * .6, .4, 1)); if (L === 'bunker') { const u = dir(a); fx.burst(st.b[0], y, st.b[1], 'sand', 220, u[0] * 2.5, u[1] * 2.5); }
   }
   save({ flight: { ball: copy(st.ball), from: st.from, putt } }); st.putt = putt; st.mode = 'shot'; st.cut = false; st.acc = 0; U.uAim.value.w = 0; $('hud').classList.add('off'); st.tee = false; trace([...st.ball.p]);
 }
@@ -148,7 +149,8 @@ let e2 = 0; function lossy(c, d, L) { return speedFor(c, d) / speedFor(c, d / li
 function shotFrame(dt) {
   const b = st.ball; if (!b) { ease(dt); return; } st.acc += dt * speed; let n = 0;
   while (st.acc > 1 / 240 && st.ball && n++ < 160) {
-    st.acc -= 1 / 240; const r = step(b, st.putt ? [0, 0] : st.wind, pin(), st.putt ? null : world.nearTrees); if (b.n % 6 === 0 || b.roll && ((b.t * 240 | 0) % 12 === 0)) { const q = st.track.at(-1); if (dist(q, [b.p[0], b.p[2]]) > .5) st.track.push([b.p[0], b.p[2]]); }
+    st.acc -= 1 / 240; const nb = b.bounces | 0, r = step(b, st.putt ? [0, 0] : st.wind, pin(), st.putt ? null : world.nearTrees); if (b.n % 6 === 0 || b.roll && ((b.t * 240 | 0) % 12 === 0)) { const q = st.track.at(-1); if (dist(q, [b.p[0], b.p[2]]) > .5) st.track.push([b.p[0], b.p[2]]); }
+    if ((b.bounces | 0) > nb && nb < 2 && lie(b.p[0], b.p[2]) === 'bunker') { fx.burst(b.p[0], b.p[1], b.p[2], 'sand', nb ? 40 : 110, b.v[0] * .15, b.v[2] * .15); if (!nb) snd.play('sand'); }
     if (r === 'bounce') snd.play('bounce', .5); else if (r === 'leaves' || r === 'trunk') { snd.play(r); } else if (r === 'lip') snd.play('ooh'); else if (r) { finish(r); break; }
   }
   if (!st.ball) return; const P = tracer.pts, l = P.at(-1); if (!st.putt && Math.hypot(b.p[0] - l[0], b.p[1] - l[1], b.p[2] - l[2]) > .6) trace([...b.p]); tracer.material.uniforms.uA.value = b.roll ? Math.max(0, tracer.material.uniforms.uA.value - dt * .8) : .95;
@@ -162,7 +164,7 @@ const toPinFrom = p => dist(p, pin());
 function finish(r) {
   const b = st.ball, h = H[st.hole]; st.ball = null; st.mode = 'wait'; let wait = 1100; const at = [b.p[0], b.p[2]];
   if (r === 'holed') { st.b = [...pin()]; ball.visible = false; snd.play('cup'); st.scores[st.hole] = st.strokes; const k = st.strokes - h.par, nm = st.strokes === 1 ? 'Hole in one!' : { '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' }[k] || `${st.strokes} shots`; later(() => snd.play(k > 0 ? 'ooh' : 'clap', k < 0 ? 1.5 : .6), 250); say(nm, `${st.strokes} on the par ${h.par}`); total(); save(); U.uBall.value.w = 0; st.mode = 'done'; wp.copy(cp); wt.set(pin()[0], hAt(...pin()), pin()[1]); camK = 2; later(card, 2300); return; }
-  if (r === 'water') { snd.play('water'); st.strokes++; st.b = dropSpot(st.track); say('In the water', 'One shot penalty, drop near the bank'); wait = 2200; }
+  if (r === 'water') { snd.play('water'); fx.burst(b.p[0], b.p[1], b.p[2], 'water', 160); world.ring(b.p[0], b.p[2]); st.strokes++; st.b = dropSpot(st.track); say('In the water', 'One shot penalty, drop near the bank'); wait = 2200; }
   else if (r === 'ob') { st.strokes++; st.b = st.from; say('Out of bounds', 'One shot penalty, play it again'); wait = 2200; }
   else { st.b = at; const d = dist(st.from, at), L = lie(...at), left = toPin(); if (st.putt) { if (left < .5) say('', ''); else say(`${(left * 3.281).toFixed(left < 3 ? 1 : 0)} ft left`, '', 1); } else { say(`${Math.round(yd(d))} yards`, `${{ fairway: 'Fairway', rough: 'Rough', straw: 'In the pine straw', bunker: 'In the bunker', green: `On the green, ${Math.round(left * 3.281)} ft from the hole` }[L]}`, 1); if (L === 'green' && left < 5) snd.play('clap', .8); wait = 1700; } }
   if (st.strokes >= 11) { st.scores[st.hole] = st.strokes = 12; say('Picked up', 'Twelve is the most you can make'); total(); save(); later(card, 1900); return; }
@@ -218,7 +220,7 @@ window.__g = { trialPutt, setDay, hAt, grad, sd, get renderer() { return rendere
 try {
   renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = .72; renderer.info.autoReset = false;   // the debug counts cover the whole frame, shadow pass included   // linear light, film-style curve (Phase 3 item 2)
-  world = await loadWorld(p => { $('load').querySelector('i').style.width = p * 100 + '%'; }, { softGreens: store(GREENS) === 'soft' }); ({ scene, U } = world); H = world.course.holes; build(); world.bakeTrees(renderer); size(); addEventListener('resize', size);
+  world = await loadWorld(p => { $('load').querySelector('i').style.width = p * 100 + '%'; }, { softGreens: store(GREENS) === 'soft' }); ({ scene, U } = world); H = world.course.holes; build(); fx = makeFx(scene, OUT); world.bakeTrees(renderer); size(); addEventListener('resize', size);
   setDay(+(store(DAY) ?? 3)); initShell(renderer); home(); greensLabel(); pinsLabel(); $('load').remove(); loop();
   let back = false; try { back = sessionStorage.getItem('kev.resume') === '1'; sessionStorage.removeItem('kev.resume'); } catch (e) { } const s = back && loadSave(); if (s) $('bcont').click();
 } catch (e) { console.error(e); $('lmsg').textContent = 'This phone or browser could not start the 3D view. Try opening the page in Safari. (' + e.message + ')'; }
