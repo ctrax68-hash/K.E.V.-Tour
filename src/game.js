@@ -97,7 +97,7 @@ function address() {
   st.mode = 'aim'; st.look = false; st.ball = null; tracer.pts = []; trace(); $('look').setAttribute('aria-pressed', false); st.lie = st.tee ? 'tee' : lie(...st.b); const g = st.lie === 'green' || st.lie === 'collar' && toPinFrom(st.b) < 25, t = g ? pin() : target(), d = dist(st.b, t); st.aim = Math.atan2(t[1] - st.b[1], t[0] - st.b[0]); st.tgt = t;
   const dh = hAt(...t) - hAt(...st.b); let need = d + dh * .9; st.need = need; const atPin = t === pin();
   if (g) st.club = PUT; else { const lf = lieF[st.lie]; let land = atPin ? (need > 70 ? need - 5 : need * .80) : need; land = Math.max(land, 4); if (atPin && d > 25) { const u = dir(), f = d / need; let bs = -99, bx = land * f; for (let x = land * f; x < d + 1; x += .5) { const v = sd('green', st.b[0] + u[0] * x, st.b[1] + u[1] * x); if (v > bs) { bs = v; bx = x; } if (v > 4.5) break; } land = bx / f; } let k = st.tee && H[st.hole].par > 3 ? 0 : CLUBS.findLastIndex((c, i) => i < PUT && c.carry * lf >= land * 1.0); if (k < 0) k = st.tee ? 0 : st.lie === 'fairway' ? 1 : 3; if (!st.tee && k === 0) k = 1; st.land = land; st.club = k; }
-  save(); ball.visible = true; world.grass(...st.b); U.uGrid.value = 0; world.sortTrees(...st.b); $('intro').hidden = true; $('hud').classList.remove('off'); $('lie').innerHTML = ''; lieText(); setClub(st.club); pose(true); if (!st.hinted) $('hint').textContent = g ? 'Pull down to the line, push up to putt' : 'Pull down for power, push up to hit';
+  save(); ball.visible = true; world.grass(...st.b); U.uGrid.value = 0; world.sortTrees(...st.b); $('replay').hidden = !(st.last && st.last.hole === st.hole); $('intro').hidden = true; $('hud').classList.remove('off'); $('lie').innerHTML = ''; lieText(); setClub(st.club); pose(true); if (!st.hinted) $('hint').textContent = g ? 'Pull down to the line, push up to putt' : 'Pull down for power, push up to hit';
 }
 function lieText() { const p = toPin(), dh = (hAt(...pin()) - hAt(...st.b)), g = st.lie === 'green' || st.lie === 'collar', L = document.createElement('div'); const f = Math.abs(dh * 3.281); L.textContent = g ? (f * 12 < 1.5 ? 'Level putt' : `${dh > 0 ? 'Up' : 'Down'} ${f < 2 ? Math.round(f * 12) + ' in' : Math.round(f) + ' ft'}`) : (f < 3 ? 'Level' : `${dh > 0 ? 'Up' : 'Down'} ${Math.round(f)} ft`); const s = document.createElement('div'); s.textContent = `${{ tee: 'Tee', fairway: 'Fairway', rough: 'Second cut', straw: 'Pine straw', bunker: 'Bunker', green: 'Green', collar: 'Collar' }[st.lie]}, shot ${st.strokes + 1}`; $('lie').replaceChildren(s, L); $('gridb').hidden = !(g || p < 60); }
 function setClub(k) {
@@ -119,7 +119,7 @@ function frame(dt) {
   if (m === 'home') { const t = U.uTime.value * .05, h = H[11].p; cp.set(wp.x + Math.sin(t) * 5, wp.y + Math.sin(t * 1.7) * .5, wp.z + Math.cos(t) * 2); ct.copy(wt); fov = wf; }
   else if (m === 'fly') { st.ft += dt / st.fd; if (st.ft >= 1) address(); else { const e = st.ft * st.ft * (3 - 2 * st.ft), p = st.curve.getPointAt(e); cp.copy(p); cp.y = Math.max(cp.y, hAt(cp.x, cp.z) + 1.9); const a = H[st.hole].p, k = clamp(e * 1.25 - .1, 0, 1); ct.copy(st.g3); if (a.length > 2) { const q = a[a.length - 2]; ct.lerp(new T.Vector3(q[0], hAt(...q) + 4, q[1]), Math.sin(k * Math.PI * .5) * (e > .35 ? clamp((e - .35) * 2.4, 0, 1) : 0)); } fov = 54; } }
   else if (m === 'aim') { pose(); ease(dt); const g = st.grid && !$('gridb').hidden ? 1 : 0; U.uGrid.value += (g - U.uGrid.value) * Math.min(1, dt * 5); }
-  else if (m === 'shot') shotFrame(dt); else if (m === 'done') ease(dt);
+  else if (m === 'shot') shotFrame(dt); else if (m === 'done') ease(dt); else if (m === 'replay') replayFrame(dt);
   cam.position.copy(cp); cam.up.set(0, 1, 0); cam.lookAt(ct); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); world.lod(cp); if (st.wind) U.uWind.value.set(st.wind[0], st.wind[1]); renderer.info.reset(); world.shadows(renderer, cam); world.treesView(cam); props(); world.step(dt); world.reflectTick(renderer, cp); fx.step(dt, hAt, renderer.domElement.height * .5 / Math.tan(cam.fov * Math.PI / 360)); if (m === 'aim') marker(); renderer.render(scene, cam); perf(dt);
   debugFrame(rawMs, renderer, { pr, where: st.mode === 'home' ? 'start screen' : `hole ${st.hole + 1} ${st.mode} shot ${st.strokes + (st.mode === 'aim' ? 1 : 0)}${st.lie ? ' ' + st.lie : ''}` });
 }
@@ -137,7 +137,7 @@ let pa = 0, pn = 0; function perf(dt) { if (st.mode === 'load' || window.__noper
 // ---------- hitting
 function hit(d, ang, slow) {
   clear(); st.ball = null; st.hinted = true; $('hint').textContent = ''; snd.on(); st.strokes++; const c = CLUBS[st.club], putt = st.club === PUT, L = st.lie, n = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5; const dead = putt ? 5 : 4, e = Math.sign(ang) * Math.max(0, Math.abs(ang) - dead), y = hAt(...st.b);
-  st.from = [...st.b]; st.track = [[...st.b]]; st.ev = ''; tracer.pts = []; speed = 1; st.shotT = 0; st.restT = 0;
+  st.from = [...st.b]; st.track = [[...st.b]]; st.ev = ''; tracer.pts = []; speed = 1; st.shotT = 0; st.restT = 0; st.rec = []; st.last = null; $('replay').hidden = true;
   if (putt) { const a = st.aim + (clamp(e, -30, 30) * .055 + n() * .12) * Math.PI / 180, v = Math.sqrt(2 * GREEN_DECEL * d * (1 + n() * .015)), u = dir(a); st.ball = { p: [st.b[0], y + .02134, st.b[1]], v: [u[0] * v, 0, u[1] * v], w: 0, ax: [0, 0, 0], roll: true, t: 0 }; if (L !== 'green') st.ball.v = st.ball.v.map(q => q * 1.25); snd.play('putt', clamp(v / 4, .4, 1)); }
   else {
     const over = Math.max(0, d / (c.carry * lieF[L]) - 1), wild = { tee: 1, fairway: 1, rough: 1.7, straw: 1.8, bunker: 1.6, green: 1, collar: 1 }[L] || 1; e2 = clamp(e, -40, 40) * (1 + over * 5); d *= 1 + n() * .012 * wild; if (slow) d *= .93; const s = speedFor(c, d / lieF[L] * (L === 'rough' ? 1 + n() * .05 : 1)) * Math.sqrt(lieF[L]) ** .0, q = shotOf(c, s); const fl = { rough: .55, straw: .7, bunker: .8 }[L] || 1;
@@ -149,26 +149,54 @@ let e2 = 0; function lossy(c, d, L) { return speedFor(c, d) / speedFor(c, d / li
 function shotFrame(dt) {
   const b = st.ball; if (!b) { ease(dt); return; } st.acc += dt * speed; let n = 0;
   while (st.acc > 1 / 240 && st.ball && n++ < 160) {
-    st.acc -= 1 / 240; const nb = b.bounces | 0, r = step(b, st.putt ? [0, 0] : st.wind, pin(), st.putt ? null : world.nearTrees); if (b.n % 6 === 0 || b.roll && ((b.t * 240 | 0) % 12 === 0)) { const q = st.track.at(-1); if (dist(q, [b.p[0], b.p[2]]) > .5) st.track.push([b.p[0], b.p[2]]); }
+    st.acc -= 1 / 240; if ((st.rn = (st.rn | 0) + 1) % 8 === 0 && st.rec.length < 3000) st.rec.push([...b.p]); const nb = b.bounces | 0, r = step(b, st.putt ? [0, 0] : st.wind, pin(), st.putt ? null : world.nearTrees); if (b.n % 6 === 0 || b.roll && ((b.t * 240 | 0) % 12 === 0)) { const q = st.track.at(-1); if (dist(q, [b.p[0], b.p[2]]) > .5) st.track.push([b.p[0], b.p[2]]); }
     if ((b.bounces | 0) > nb && nb < 2 && lie(b.p[0], b.p[2]) === 'bunker') { fx.burst(b.p[0], b.p[1], b.p[2], 'sand', nb ? 40 : 110, b.v[0] * .15, b.v[2] * .15); if (!nb) snd.play('sand'); }
     if (r === 'bounce') snd.play('bounce', .5); else if (r === 'leaves' || r === 'trunk') { snd.play(r); } else if (r === 'lip') snd.play('ooh'); else if (r) { finish(r); break; }
   }
-  if (!st.ball) return; const P = tracer.pts, l = P.at(-1); if (!st.putt && Math.hypot(b.p[0] - l[0], b.p[1] - l[1], b.p[2] - l[2]) > .6) trace([...b.p]); tracer.material.uniforms.uA.value = b.roll ? Math.max(0, tracer.material.uniforms.uA.value - dt * .8) : .95;
+  if (!st.ball) return; if (b.roll && speed < 2) { const dc = Math.hypot(b.p[0] - pin()[0], b.p[2] - pin()[1]), v = Math.hypot(b.v[0], b.v[2]); speed = dc < 1.6 && v > .15 && v < 3 ? .4 : 1; }   // slow motion as it nears the cup
+  const P = tracer.pts, l = P.at(-1); if (!st.putt && Math.hypot(b.p[0] - l[0], b.p[1] - l[1], b.p[2] - l[2]) > .6) trace([...b.p]); tracer.material.uniforms.uA.value = b.roll ? Math.max(0, tracer.material.uniforms.uA.value - dt * .8) : .95;
   const u = dir(), d0 = dist(st.from, [b.p[0], b.p[2]]), full = dist(st.from, st.lp);
   if (st.putt) { const t = Math.min(.62, d0 / (toPinFrom(st.from) || 1) * .6), q = [mix(st.from[0], pin()[0], t), mix(st.from[1], pin()[1], t)]; wp.set(q[0] - u[0] * 2.6, 0, q[1] - u[1] * 2.6); wp.y = hAt(wp.x, wp.z) + 1.35; wt.set(mix(b.p[0], pin()[0], .5), mix(b.p[1], hAt(...pin()), .5), mix(b.p[2], pin()[1], .5)); camK = 2.2; wf = 46; }
   else if (!st.cut && (b.t < (st.lt || 3) * .56 || full < 55)) { if (full < 55) { wp.set(st.from[0] - u[0] * 4.6, hAt(...st.from) + 2.1, st.from[1] - u[1] * 4.6); } else wp.set(st.from[0] - u[0] * 6, hAt(...st.from) + 2.6 + b.t * .7, st.from[1] - u[1] * 6); wt.set(...b.p); wf = clamp(54 - d0 * .17, 24, 54); camK = full < 55 ? 4 : 5; }
-  else { if (!st.cut) { st.cut = true; const L = st.lp, w = full < 120 ? 24 : 34; let x = L[0] - u[0] * w, z = L[1] - u[1] * w; cp.set(x, Math.max(hAt(x, z), hAt(...L)) + 8.5, z); wp.copy(cp); ct.set(...b.p); wt.copy(ct); fov = wf = 52; } if (b.land && b.roll) { wp.set(b.p[0] - u[0] * 11, hAt(b.p[0] - u[0] * 11, b.p[2] - u[1] * 11) + 4.2, b.p[2] - u[1] * 11); camK = 1.3; } const gd = hAt(b.p[0], b.p[2]); wt.set(b.p[0], Math.max(gd, mix(b.p[1], gd, b.p[1] - gd > 18 ? .35 : .1)), b.p[2]); if (!b.roll) { camK = 4.5; const k = 1 - Math.exp(-dt * 7); ct.lerp(wt, k); } wf = b.roll ? 44 : 52; }
+  else { if (!st.cut) { st.cut = true; tv(st.lp, u, full); ct.set(...b.p); wt.copy(ct); } if (b.land && b.roll) camK = 1.3; const gd = hAt(b.p[0], b.p[2]); wt.set(b.p[0], Math.max(gd, mix(b.p[1], gd, b.p[1] - gd > 18 ? .35 : .1)), b.p[2]); if (!b.roll) { camK = 4.5; const k = 1 - Math.exp(-dt * 7); ct.lerp(wt, k); } wf = clamp(1300 / Math.max(1, cp.distanceTo(wt)), 20, 48); }   // zoom in on a distant ball
   ease(dt);
 }
 const toPinFrom = p => dist(p, pin());
+// Television cameras. Long shots: a tower beside the landing area, high and zoomed in. Shots into the green: a camera off the
+// far side of the green looking back down the shot. Each picks the side with fewer trees in the way.
+function tv(L, u, full) {
+  const far = full > 150, up = far ? 15 : 7;
+  const sight = g => { const y0 = Math.max(hAt(...g), hAt(...L)) + up, y1 = hAt(...L) + 3; for (let t = .06; t < .95; t += .06) { const x = mix(g[0], L[0], t), z = mix(g[1], L[1], t), y = mix(y0, y1, t); if (world.nearTrees(x, z).some(q => Math.hypot(q.x - x, q.z - z) < q.h * .22 + 1 && q.y + q.h > y)) return false; } return true; };
+  const clear = g => sd('wood', ...g) < -6 && lie(...g) !== 'water' && !world.nearTrees(...g).some(t => Math.hypot(t.x - g[0], t.z - g[1]) < 9) && sight(g);   // open ground, nothing tall between it and the landing
+  let c = null;
+  for (const w of far ? [42, 32, 55, 24, 68] : [20, 28, 14, 36]) { for (const s of [1, -1]) { const g = far ? [L[0] - u[0] * 26 - u[1] * s * w, L[1] - u[1] * 26 + u[0] * s * w] : [L[0] + u[0] * 28 - u[1] * s * w, L[1] + u[1] * 28 + u[0] * s * w]; if (clear(g)) { c = g; break; } } if (c) break; }
+  if (!c) { c = [L[0] - u[0] * 34, L[1] - u[1] * 34]; cp.set(c[0], Math.max(hAt(...c), hAt(...L)) + 8.5, c[1]); wp.copy(cp); fov = wf = 50; return; }   // nowhere clear: behind the landing spot, as before
+  cp.set(c[0], Math.max(hAt(...c), hAt(...L)) + up, c[1]); wp.copy(cp); fov = wf = far ? 30 : 34;
+}
 function finish(r) {
-  const b = st.ball, h = H[st.hole]; st.ball = null; st.mode = 'wait'; let wait = 1100; const at = [b.p[0], b.p[2]];
+  const b = st.ball, h = H[st.hole]; st.ball = null; if (st.rec?.length > 3) { st.rec.push([...b.p]); st.last = { rec: st.rec, putt: st.putt, from: st.from, hole: st.hole, holed: r === 'holed', lp: st.lp }; } st.mode = 'wait'; let wait = 1100; const at = [b.p[0], b.p[2]];
   if (r === 'holed') { st.b = [...pin()]; ball.visible = false; snd.play('cup'); st.scores[st.hole] = st.strokes; const k = st.strokes - h.par, nm = st.strokes === 1 ? 'Hole in one!' : { '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' }[k] || `${st.strokes} shots`; later(() => snd.play(k > 0 ? 'ooh' : 'clap', k < 0 ? 1.5 : .6), 250); say(nm, `${st.strokes} on the par ${h.par}`); total(); save(); U.uBall.value.w = 0; st.mode = 'done'; wp.copy(cp); wt.set(pin()[0], hAt(...pin()), pin()[1]); camK = 2; later(card, 2300); return; }
   if (r === 'water') { snd.play('water'); fx.burst(b.p[0], b.p[1], b.p[2], 'water', 160); world.ring(b.p[0], b.p[2]); st.strokes++; st.b = dropSpot(st.track); say('In the water', 'One shot penalty, drop near the bank'); wait = 2200; }
   else if (r === 'ob') { st.strokes++; st.b = st.from; say('Out of bounds', 'One shot penalty, play it again'); wait = 2200; }
   else { st.b = at; const d = dist(st.from, at), L = lie(...at), left = toPin(); if (st.putt) { if (left < .5) say('', ''); else say(`${(left * 3.281).toFixed(left < 3 ? 1 : 0)} ft left`, '', 1); } else { say(`${Math.round(yd(d))} yards`, `${{ fairway: 'Fairway', rough: 'Rough', straw: 'In the pine straw', bunker: 'In the bunker', green: `On the green, ${Math.round(left * 3.281)} ft from the hole` }[L]}`, 1); if (L === 'green' && left < 5) snd.play('clap', .8); wait = 1700; } }
   if (st.strokes >= 11) { st.scores[st.hole] = st.strokes = 12; say('Picked up', 'Twelve is the most you can make'); total(); save(); later(card, 1900); return; }
   save(); st.mode = 'done'; wp.copy(cp); wt.copy(ct); camK = 1; later(address, wait);
+}
+// Replay of the last shot from another angle: putts from low behind the hole, other shots from a tower camera. Slow near the cup.
+// Nothing is saved or changed; the lie is the same afterwards.
+function replay() {
+  const L = st.last; if (!L || st.mode !== 'aim') return; st.mode = 'replay'; st.rt = 0; st.rend = 0; $('hud').classList.add('off'); U.uAim.value.w = 0; U.uGrid.value = 0; tracer.pts = []; trace(); say('Replay', '', 1);
+  const e = L.rec.at(-1), s = L.from, u = norm(s, [e[0], e[2]]);
+  if (L.putt) { const q = [pin()[0] + u[0] * 2.4 - u[1] * .9, pin()[1] + u[1] * 2.4 + u[0] * .9]; cp.set(q[0], hAt(...q) + .55, q[1]); wf = fov = 40; }
+  else { const T_ = L.lp || [e[0], e[2]], f = dist(s, T_); tv(T_, u, f); if (f > 150) { const m = [mix(s[0], T_[0], .5) - u[1] * 55, mix(s[1], T_[1], .5) + u[0] * 55]; cp.set(m[0], hAt(...m) + 18, m[1]); fov = wf = 44; } }
+  wp.copy(cp); st.ball = { p: [...L.rec[0]], v: [0, 0, 0] }; ct.set(...L.rec[0]); wt.copy(ct); ball.visible = true;
+}
+function replayFrame(dt) {
+  const R_ = st.last.rec, b = st.ball, p = pin(), near = Math.hypot(b.p[0] - p[0], b.p[2] - p[1]) < 1.6; st.rt += dt * (near ? .4 : 1);
+  const f = Math.min(R_.length - 1, st.rt * 30), i = f | 0, t = f - i, a = R_[i], c = R_[Math.min(i + 1, R_.length - 1)]; const q = [mix(a[0], c[0], t), mix(a[1], c[1], t), mix(a[2], c[2], t)];
+  b.v = [(q[0] - b.p[0]) / Math.max(dt, 1e-3), 0, (q[2] - b.p[2]) / Math.max(dt, 1e-3)]; b.p = q; if (!st.last.putt) { const l = tracer.pts.at(-1); if (!l || Math.hypot(q[0] - l[0], q[1] - l[1], q[2] - l[2]) > .6) trace([...q]); tracer.material.uniforms.uA.value = .95; }
+  wt.set(...q); camK = 5; const k = 1 - Math.exp(-dt * 7); ct.lerp(wt, k); ease(dt);
+  if (f >= R_.length - 1 && (st.rend += dt) > 1.3) { st.ball = null; if (st.last.holed) { ball.visible = false; st.mode = 'done'; return; } address(); }
 }
 let sayT; function say(a, b, small) { const e = $('say'); clearTimeout(sayT); if (!a) return; e.textContent = a; e.style.fontSize = small ? '44px' : ''; if (b) { const s = document.createElement('small'); s.textContent = b; e.append(s); } e.classList.add('on'); sayT = setTimeout(() => e.classList.remove('on'), 2000); }
 
@@ -194,7 +222,7 @@ $('blight').onclick = async () => { if (st.mode !== 'home') return; const k = LK
 $('bplay').onclick = () => start([...Array(18).keys()]); $('bamen').onclick = () => start([10, 11, 12]); $('bcont').onclick = () => { const s = loadSave(); if (s) setDay(s.day ?? 0); if (s) start(s.list, s.hole, s.scores, s.shot && s.scores[s.hole] == null ? s.shot : null); }; $('bpick').onclick = () => { $('grid').hidden = !$('grid').hidden; $('home').scrollTo(0, 9999); };
 $('holeb').onclick = $('tot').onclick = () => { if (st.mode === 'aim') card(true); };
 $('cdn').onclick = () => { if (st.mode === 'aim') { setClub(Math.max(st.tee ? 0 : 1, st.club - 1)); } }; $('cup').onclick = () => { if (st.mode === 'aim') setClub(Math.min(PUT, st.club + 1)); };
-$('look').onclick = () => { st.look = !st.look; $('look').setAttribute('aria-pressed', st.look); }; $('gridb').onclick = () => { st.grid = !st.grid; $('gridb').setAttribute('aria-pressed', st.grid); };
+$('replay').onclick = () => replay(); $('look').onclick = () => { st.look = !st.look; $('look').setAttribute('aria-pressed', st.look); }; $('gridb').onclick = () => { st.grid = !st.grid; $('gridb').setAttribute('aria-pressed', st.grid); };
 const cv = $('c'); let ax = null; cv.addEventListener('pointerdown', e => { snd.on(); if (st.mode === 'fly') { st.ft = 1; return; } if (st.mode === 'shot') { speed = 4; return; } if (st.mode === 'aim') { ax = e.clientX; cv.setPointerCapture(e.pointerId); } });
 cv.addEventListener('pointermove', e => { if (ax == null || st.mode !== 'aim') return; st.aim += (e.clientX - ax) * (st.club === PUT ? .0011 : .0016) * (st.look ? 1 : 1); ax = e.clientX; showAim(st.ref); }); for (const k of ['pointerup', 'pointercancel']) cv.addEventListener(k, () => { ax = null; });
 const pad = $('pad'), th = $('thumb'); let sw = null;
