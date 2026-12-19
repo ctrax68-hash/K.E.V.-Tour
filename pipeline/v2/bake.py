@@ -1,6 +1,6 @@
 """Phase 2: build the game's course files from source data instead of screenshots.
 Run from the repo root, after fetch.py, osm.py, lidar.py and trees.py:  python3 pipeline/v2/bake.py
-Writes public/course/{height.png, surf.png, surf2.png, shade.webp, course.json} and pipeline/cache/bake_report.json.
+Writes public/course/{height.png, surf.png, surf2.png, shade.webp, shade_am.webp, shade_pm.webp, course.json} and pipeline/cache/bake_report.json.
 
 Inputs
 - Ground: USGS 1 m DEM from the 2018-19 lidar survey (pipeline/cache/dem_1m.tif).
@@ -399,21 +399,34 @@ def main():
         k = np.unravel_index(np.where(body, S['water'] - np.hypot(X - x, Z - z) * .02, -99).argmax(), body.shape)
         reflect[h['n'] - 1] = [round(float(X[k]), 1), round(float(Z[k]), 1)]
 
-    # ---------- shadows (sun from the west-south-west at 40 degrees, as v1)
-    SN = 2048; q = SN / (2 * H0); el = math.radians(40); ang = math.radians(-28)
-    dx, dz = math.cos(ang) / math.tan(el), math.sin(ang) / math.tan(el); lay = np.zeros((SN, SN), np.uint8)
-    def E(c, ax, a, v): cv2.ellipse(lay, (int(c[0] * 16), int(c[1] * 16)), (int(ax[0] * 16), int(ax[1] * 16)), a, 0, 360, v, -1, cv2.LINE_AA, 4)
-    SP = species()
-    for x, z, ty, h in trees:
-        bx, bz = (x + H0) * q, (z + H0) * q; pine, cb, cr = SP[ty]
-        cv2.line(lay, (int(bx * 16), int(bz * 16)), (int((bx + dx * h * cb * q) * 16), int((bz + dz * h * cb * q) * 16)), 255, 1, cv2.LINE_AA, 4)
-        r = np.random.RandomState(int(abs(x * 7 + z * 13)) % 99991)
-        for _ in range(9 if pine else 7):   # crown clumps between the crown base and the top, as src/species.js draws them
-            t = r.uniform(cb + (1 - cb) * .1, .98); w = h * cr
-            ox, oz = r.normal(0, w * .5), r.normal(0, w * .5); s = w * r.uniform(.45, .7) * q
-            E((bx + (dx * h * t + ox) * q, bz + (dz * h * t + oz) * q), (s * 1.5, s), math.degrees(ang), 255)
-    for x, z, ty, h in az: E(((x + H0) * q + dx * h * .4 * q, (z + H0) * q + dz * h * .4 * q), (h * .6 * q, h * .45 * q), math.degrees(ang), 230)
-    sh = cv2.GaussianBlur(lay, (0, 0), .8).astype(np.float32) / 255
+    # ---------- shadows, one map per light the game offers: afternoon (sun from the west-south-west at 40 degrees, as v1,
+    # about 4 pm), morning and late Sunday (the sun's position at 8:45 am and 6:30 pm EDT on the Sunday of Masters week)
+    SN = 2048; q = SN / (2 * H0); SP = species(); SUNS = {}
+    def shadow_map(ang, el):
+      dx, dz = math.cos(ang) / math.tan(el), math.sin(ang) / math.tan(el); lay = np.zeros((SN, SN), np.uint8)
+      def E(c, ax, a, v): cv2.ellipse(lay, (int(c[0] * 16), int(c[1] * 16)), (int(ax[0] * 16), int(ax[1] * 16)), a, 0, 360, v, -1, cv2.LINE_AA, 4)
+      for x, z, ty, h in trees:
+          bx, bz = (x + H0) * q, (z + H0) * q; pine, cb, cr = SP[ty]
+          cv2.line(lay, (int(bx * 16), int(bz * 16)), (int((bx + dx * h * cb * q) * 16), int((bz + dz * h * cb * q) * 16)), 255, 1, cv2.LINE_AA, 4)
+          r = np.random.RandomState(int(abs(x * 7 + z * 13)) % 99991)
+          for _ in range(9 if pine else 7):   # crown clumps between the crown base and the top, as src/species.js draws them
+              t = r.uniform(cb + (1 - cb) * .1, .98); w = h * cr
+              ox, oz = r.normal(0, w * .5), r.normal(0, w * .5); s = w * r.uniform(.45, .7) * q
+              E((bx + (dx * h * t + ox) * q, bz + (dz * h * t + oz) * q), (s * 1.5, s), math.degrees(ang), 255)
+      for x, z, ty, h in az: E(((x + H0) * q + dx * h * .4 * q, (z + H0) * q + dz * h * .4 * q), (h * .6 * q, h * .45 * q), math.degrees(ang), 230)
+      return cv2.GaussianBlur(lay, (0, 0), .8).astype(np.float32) / 255
+    def sun_at(hh, mm, y=2026, mo=4, d=12, tz=-4, lat=33.4996, lon=-82.0224):   # NOAA solar position, fractional-year method
+      import datetime; doy = datetime.date(y, mo, d).timetuple().tm_yday; g = 2 * math.pi / 365 * (doy - 1 + (hh - 12) / 24)
+      eq = 229.18 * (.000075 + .001868 * math.cos(g) - .032077 * math.sin(g) - .014615 * math.cos(2 * g) - .040849 * math.sin(2 * g))
+      de = .006918 - .399912 * math.cos(g) + .070257 * math.sin(g) - .006758 * math.cos(2 * g) + .000907 * math.sin(2 * g) - .002697 * math.cos(3 * g) + .00148 * math.sin(3 * g)
+      ha = math.radians((hh * 60 + mm + eq + 4 * lon - 60 * tz) / 4 - 180); la = math.radians(lat)
+      el = math.pi / 2 - math.acos(math.sin(la) * math.sin(de) + math.cos(la) * math.cos(de) * math.cos(ha))
+      az = math.atan2(math.sin(ha), math.cos(ha) * math.sin(la) - math.tan(de) * math.cos(la)) + math.pi
+      return math.atan2(math.cos(az), -math.sin(az)), el   # as (ang, el): ang is the direction shadows fall, x east, z south
+    for name, (ang, el) in {'day': (math.radians(-28), math.radians(40)), 'am': sun_at(8, 45), 'pm': sun_at(18, 30)}.items():
+      SUNS[name] = [round(-math.cos(ang) * math.cos(el), 4), round(math.sin(el), 4), round(-math.sin(ang) * math.cos(el), 4)]; rep['notes'].append(f'sun {name}: {math.degrees(el):.1f} degrees up')
+      sh = shadow_map(ang, el)
+      cv2.imwrite(str(out / ('shade.webp' if name == 'day' else f'shade_{name}.webp')), (sh * 255).round().astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 80])
 
     # ---------- write
     def rs2(a, n): return cv2.resize(a.astype(np.float32), (n, n), interpolation=cv2.INTER_AREA)
@@ -424,13 +437,12 @@ def main():
     for x, z, ty, h in az: cv2.circle(bed, (int(((x + H0) * q) * 16), int(((z + H0) * q) * 16)), int((h * .55 + 1.4) * q * 16), 255, -1, cv2.LINE_AA, 4)
     bed = cv2.GaussianBlur(bed, (0, 0), 1.2)
     cv2.imwrite(str(out / 'surf2.png'), np.dstack([bed, enc(S['wood']), enc(S['water'])]), [cv2.IMWRITE_PNG_COMPRESSION, 9])
-    # shade.webp: tree and azalea shadow only. The game darkens the woods itself from surf2's woods distance, and swaps this for live shadows near the player.
-    cv2.imwrite(str(out / 'shade.webp'), (sh * 255).round().astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 80])
+    # shade*.webp (written above): tree and azalea shadow only. The game darkens the woods itself from surf2's woods distance, and swaps these for live shadows near the player.
     HN = 1024; h1 = rs2(H, HN); lo, hi = math.floor(float(h1.min())) - 1., math.ceil(float(h1.max())) + 1.
     v = np.clip((h1 - lo) / (hi - lo) * 65535, 0, 65535).round().astype(np.uint32)
     Ag = v.astype(np.float64) / 65535 * (hi - lo) + lo; gr = greens_for_game(Ag, gp, GP, Hf, rep); bunker_report(Ag, bk, Hb, rep)
     cv2.imwrite(str(out / 'height.png'), np.dstack([np.zeros_like(v), v & 255, v >> 8]).astype(np.uint8), [cv2.IMWRITE_PNG_COMPRESSION, 9])
-    json.dump(dict(half=H0, lo=lo, hi=hi, sun=[-math.cos(ang) * math.cos(el), math.sin(el), -math.sin(ang) * math.cos(el)], holes=holes, greens=gr, bridges=bridges, house=house, boards=boards, oak=oak, reflect=reflect,
+    json.dump(dict(half=H0, lo=lo, hi=hi, sun=SUNS['day'], suns=SUNS, holes=holes, greens=gr, bridges=bridges, house=house, boards=boards, oak=oak, reflect=reflect,
                    trees=[v for t in trees for v in t], az=[v for t in az for v in t], src='pipeline/v2'), open(out / 'course.json', 'w'), separators=(',', ':'))
     json.dump(rep, open(cache / 'bake_report.json', 'w'), indent=1)
     for h in rep['holes']: print(h)

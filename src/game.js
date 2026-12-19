@@ -4,7 +4,7 @@ import '@fontsource/barlow-condensed/latin-500.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import { initShell, keepAwake, debugFrame } from './shell.js';
-import { loadWorld, hAt, grad, lie, sd, OUT } from './world.js';
+import { loadWorld, hAt, grad, lie, sd, OUT, LIGHTS } from './world.js';
 import { makeFx } from './fx.js';
 import { CLUBS, YARD, GREEN_DECEL, launch, shotOf, speedFor, predict, step, dropSpot } from './physics.js';
 const $ = i => document.getElementById(i), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, yd = m => m / YARD, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -26,7 +26,7 @@ let world, scene, U, H, renderer, fx, cam = new T.PerspectiveCamera(52, 1, .08, 
 const st = { mode: 'load', hole: 0, strokes: 0, scores: Array(18).fill(null), list: [...Array(18).keys()], b: [0, 0], aim: 0, club: 0, wind: [0, 0], grid: true, look: false };
 const cp = new T.Vector3(), ct = new T.Vector3(), wp = new T.Vector3(), wt = new T.Vector3(); let fov = 52, wf = 52, camK = 6, speed = 1;
 // The round is saved after every shot. Version 2 adds the exact lie; version 1 (hole only) still loads.
-const ROUND = 'kev.round', BEST = 'kev.best', GREENS = 'kev.greens', DAY = 'kev.day', SAVE_V = 3, DAYS = ['Thursday', 'Friday', 'Saturday', 'Sunday'];
+const ROUND = 'kev.round', BEST = 'kev.best', GREENS = 'kev.greens', DAY = 'kev.day', LIGHT = 'kev.light', SAVE_V = 3, DAYS = ['Thursday', 'Friday', 'Saturday', 'Sunday'];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { return null; } };
 const copy = o => JSON.parse(JSON.stringify(o));
 function save(o = {}) {
@@ -187,6 +187,10 @@ $('bgreen').onclick = () => { if (st.mode !== 'home') return; world.setGreens(!w
 function setDay(d) { st.day = d = Math.max(0, Math.min(3, d | 0)); for (const h of H) h.p[h.p.length - 1] = h.pins[d]; }
 function pinsLabel() { const d = +(store(DAY) ?? 3); $('bpins').innerHTML = `Pins: ${DAYS[d]}<small>${d === 3 ? 'Traditional Sunday spots where published; the rest estimated.' : 'Estimated spots for that day.'} Tap to change.</small>`; }
 $('bpins').onclick = () => { if (st.mode !== 'home') return; const d = (+(store(DAY) ?? 3) + 1) % 4; store(DAY, String(d)); setDay(d); place(st.hole); pinsLabel(); };
+// Light: afternoon, morning or late Sunday (sun positions for Masters week). A look only; it does not change play. Start screen only.
+const LK = ['day', 'am', 'pm'], LSUB = { day: 'Sun high in the west-south-west, about 4 pm.', am: 'Low sun from the east, soft haze, about 8:45 am.', pm: 'Low golden sun from the west, long shadows, about 6:30 pm.' };
+function lightLabel() { const k = world.light(); $('blight').innerHTML = `Light: ${LIGHTS[k].name.toLowerCase()}<small>${LSUB[k]} Tap to change.</small>`; }
+$('blight').onclick = async () => { if (st.mode !== 'home') return; const k = LK[(LK.indexOf(world.light()) + 1) % 3]; store(LIGHT, k === 'day' ? null : k); const L = await world.setLight(k); renderer.toneMappingExposure = L.exp; place(st.hole); lightLabel(); };
 $('bplay').onclick = () => start([...Array(18).keys()]); $('bamen').onclick = () => start([10, 11, 12]); $('bcont').onclick = () => { const s = loadSave(); if (s) setDay(s.day ?? 0); if (s) start(s.list, s.hole, s.scores, s.shot && s.scores[s.hole] == null ? s.shot : null); }; $('bpick').onclick = () => { $('grid').hidden = !$('grid').hidden; $('home').scrollTo(0, 9999); };
 $('holeb').onclick = $('tot').onclick = () => { if (st.mode === 'aim') card(true); };
 $('cdn').onclick = () => { if (st.mode === 'aim') { setClub(Math.max(st.tee ? 0 : 1, st.club - 1)); } }; $('cup').onclick = () => { if (st.mode === 'aim') setClub(Math.min(PUT, st.club + 1)); };
@@ -220,8 +224,8 @@ window.__g = { trialPutt, setDay, hAt, grad, sd, get renderer() { return rendere
 try {
   renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = .72; renderer.info.autoReset = false;   // the debug counts cover the whole frame, shadow pass included   // linear light, film-style curve (Phase 3 item 2)
-  world = await loadWorld(p => { $('load').querySelector('i').style.width = p * 100 + '%'; }, { softGreens: store(GREENS) === 'soft' }); ({ scene, U } = world); H = world.course.holes; build(); fx = makeFx(scene, OUT); world.bakeTrees(renderer); size(); addEventListener('resize', size);
-  setDay(+(store(DAY) ?? 3)); initShell(renderer); home(); greensLabel(); pinsLabel(); $('load').remove(); loop();
+  world = await loadWorld(p => { $('load').querySelector('i').style.width = p * 100 + '%'; }, { softGreens: store(GREENS) === 'soft', light: store(LIGHT) }); ({ scene, U } = world); H = world.course.holes; build(); fx = makeFx(scene, OUT); world.bakeTrees(renderer); renderer.toneMappingExposure = LIGHTS[world.light()].exp; size(); addEventListener('resize', size);
+  setDay(+(store(DAY) ?? 3)); initShell(renderer); home(); greensLabel(); pinsLabel(); lightLabel(); $('load').remove(); loop();
   let back = false; try { back = sessionStorage.getItem('kev.resume') === '1'; sessionStorage.removeItem('kev.resume'); } catch (e) { } const s = back && loadSave(); if (s) $('bcont').click();
 } catch (e) { console.error(e); $('lmsg').textContent = 'This phone or browser could not start the 3D view. Try opening the page in Safari. (' + e.message + ')'; }
 
